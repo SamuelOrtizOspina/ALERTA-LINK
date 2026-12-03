@@ -25,34 +25,36 @@
 
 3. [DATASET.md](DATASET.md) - Fuentes de datos, schema y estadisticas
 4. [TRAINING_STEP1.md](TRAINING_STEP1.md) - Pipeline de entrenamiento baseline
-5. [API.md](API.md) - Documentacion de endpoints REST
-6. [MOBILE_APP.md](MOBILE_APP.md) - Guia de la aplicacion movil Android
-7. [DB_SCHEMA.md](DB_SCHEMA.md) - Esquema de base de datos
-8. [database/DATABASE_INTEGRATION.md](database/DATABASE_INTEGRATION.md) - Integracion de BD
+5. [MODELO_ML.md](MODELO_ML.md) - Que algoritmo es, como aprende, como decide y que aprendio en realidad
+6. [METODOLOGIA_DATASET.md](METODOLOGIA_DATASET.md) - Auditoria del dataset, splits disjuntos por dominio y metricas honestas
+7. [API.md](API.md) - Documentacion de endpoints REST
+8. [MOBILE_APP.md](MOBILE_APP.md) - Guia de la aplicacion movil Android
+9. [DB_SCHEMA.md](DB_SCHEMA.md) - Esquema de base de datos
+10. [database/DATABASE_INTEGRATION.md](database/DATABASE_INTEGRATION.md) - Integracion de BD
 
 ### Usuario Final
 
-9. [MANUAL_USUARIO.md](MANUAL_USUARIO.md) - Manual de usuario de la app
-10. [PRUEBA_PILOTO.md](PRUEBA_PILOTO.md) - Protocolo de prueba piloto (Fase 5)
+11. [MANUAL_USUARIO.md](MANUAL_USUARIO.md) - Manual de usuario de la app
+12. [PRUEBA_PILOTO.md](PRUEBA_PILOTO.md) - Protocolo de prueba piloto (Fase 5)
 
 ### Operaciones y Despliegue
 
-11. [RUNBOOK.md](RUNBOOK.md) - Guia de operaciones y troubleshooting
-12. [GUIA_SERVIDOR.md](GUIA_SERVIDOR.md) - Como iniciar el servidor (local y remoto)
-13. [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) - Opciones de despliegue en la nube
-14. [GUIA_CAMBIO_DOMINIO.md](GUIA_CAMBIO_DOMINIO.md) - Como cambiar de dominio y reconfigurar el Cloudflare Tunnel
-15. [GUIA_COMPILAR_APK.md](GUIA_COMPILAR_APK.md) - Como compilar el APK de Flutter e instalarlo en un celular
-16. [GUIA_INSTALACION.md](GUIA_INSTALACION.md) - Instalacion completa del sistema desde cero
+13. [RUNBOOK.md](RUNBOOK.md) - Guia de operaciones y troubleshooting
+14. [GUIA_SERVIDOR.md](GUIA_SERVIDOR.md) - Como iniciar el servidor (local y remoto)
+15. [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) - Opciones de despliegue en la nube
+16. [GUIA_CAMBIO_DOMINIO.md](GUIA_CAMBIO_DOMINIO.md) - Como cambiar de dominio y reconfigurar el Cloudflare Tunnel
+17. [GUIA_COMPILAR_APK.md](GUIA_COMPILAR_APK.md) - Como compilar el APK de Flutter e instalarlo en un celular
+18. [GUIA_INSTALACION.md](GUIA_INSTALACION.md) - Instalacion completa del sistema desde cero
 
 ### Seguridad
 
-14. [SECURITY_AUDIT.md](SECURITY_AUDIT.md) - Auditoria de seguridad
-15. [SECURITY_FIXES.md](SECURITY_FIXES.md) - Correcciones de seguridad aplicadas
+19. [SECURITY_AUDIT.md](SECURITY_AUDIT.md) - Auditoria de seguridad
+20. [SECURITY_FIXES.md](SECURITY_FIXES.md) - Correcciones de seguridad aplicadas
 
 ### Politicas
 
-16. [PRIVACY_POLICY.md](PRIVACY_POLICY.md) - Politica de privacidad
-17. [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) - Checklist para despliegue
+21. [PRIVACY_POLICY.md](PRIVACY_POLICY.md) - Politica de privacidad
+22. [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) - Checklist para despliegue
 
 ---
 

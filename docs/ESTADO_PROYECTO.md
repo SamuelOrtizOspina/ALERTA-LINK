@@ -89,22 +89,28 @@ Nueva arquitectura hibrida donde Flutter maneja TODA la logica y Kotlin solo las
 
 ### FASE 4: Modelo ML - COMPLETADA (100%)
 
-**Metricas del modelo (dataset 5,000 URLs):**
+**Metricas del modelo** (7.986 URLs de dominios nunca vistos):
 | Metrica | Valor |
 |---------|-------|
-| Accuracy | 1.0000 |
-| Precision | 1.0000 |
-| Recall | 1.0000 |
-| F1-Score | 1.0000 |
-| ROC-AUC | 1.0000 |
+| Accuracy | 88.6% |
+| Precision | 88.3% |
+| Recall | 89.1% |
+| F1-Score | 88.7% |
+| ROC-AUC | 94.4% |
 
-**Confusion Matrix (Test set - 800 URLs):**
+**Confusion Matrix (test - 7.986 URLs):**
 ```
          Predicho
-          0    1
-Real 0  400    0   (TN=400, FP=0)
-     1    0  400   (FN=0, TP=400)
+           0     1
+Real 0  3520   473   (TN=3520, FP=473)
+     1   436  3557   (FN=436,  TP=3557)
 ```
+
+> Esta seccion publico antes 1.0000 y despues 95.5%. Ninguna de las dos era valida:
+> la primera por fuga de datos y la segunda porque el dataset tenia etiquetas
+> cruzadas. El 14 de noviembre de 2026 se reconstruyo el dataset y se reentreno.
+> Ver **[MODELO_ML.md](MODELO_ML.md)**. La lista de features de abajo corresponde al
+> modelo antiguo.
 
 **Features mas importantes:**
 1. digit_ratio (4.20)

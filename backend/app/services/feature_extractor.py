@@ -169,6 +169,18 @@ TRUSTED_DOMAINS = {
     'outlook.com': 38,
     'live.com': 39,
     'hotmail.com': 40,
+    # Inicio de sesion real de Microsoft 365
+    'microsoftonline.com': 41,
+    'office.com': 42,
+    # Colombia (las mismas entradas que la lista del motor heuristico)
+    'bancolombia.com': 43,
+    'grupobancolombia.com': 44,
+    'davivienda.com': 45,
+    'bbva.com.co': 46,
+    'nequi.com.co': 47,
+    'daviplata.com': 48,
+    'pse.com.co': 49,
+    'gov.co': 50,
 }
 
 
@@ -214,6 +226,26 @@ def calculate_entropy(text: str) -> float:
             freq = count / length
             entropy -= freq * math.log2(freq)
     return entropy
+
+
+def detect_brand_impersonation(url: str) -> int:
+    """
+    1 si la URL menciona una marca conocida y NO esta en su dominio oficial.
+
+    Solo mira el texto de la URL: no consulta ningun servicio externo.
+    """
+    try:
+        url_lower = url.lower()
+        domain = urlparse(url).netloc.lower()
+        if domain.startswith('www.'):
+            domain = domain[4:]
+        for brand, official_domain in OFFICIAL_DOMAINS.items():
+            if brand in url_lower:
+                if official_domain not in domain and domain != official_domain:
+                    return 1
+        return 0
+    except Exception:
+        return 0
 
 
 def extract_features(url: str) -> Dict[str, Any]:
@@ -279,8 +311,9 @@ def extract_features(url: str) -> Dict[str, Any]:
                 # Si la palabra es una marca conocida, verificar si es el dominio oficial
                 if word in KNOWN_BRANDS:
                     official = OFFICIAL_DOMAINS.get(word, f"{word}.com")
-                    # Si el dominio actual ES el oficial, no contar como sospechoso
-                    if domain == official or domain == f"www.{official}":
+                    # Si el dominio actual ES el oficial o un subdominio suyo
+                    # (accounts.google.com), no contar como sospechoso
+                    if domain == official or domain.endswith('.' + official):
                         continue
                 suspicious_count += 1
         features['has_suspicious_words'] = min(suspicious_count, 5)
@@ -302,6 +335,11 @@ def extract_features(url: str) -> Dict[str, Any]:
         special_chars = sum(1 for c in url if c in '!#$%&*+=?^_`{|}~')
         features['special_chars'] = special_chars
 
+        # Suplantacion de marca: depende solo de la URL, asi que se calcula
+        # siempre (antes solo se calculaba con Tranco activo y en modo offline
+        # el modelo recibia siempre 0).
+        features['brand_impersonation'] = detect_brand_impersonation(url)
+
     except Exception:
         # Valores por defecto en caso de error
         for key in ['url_length', 'domain_length', 'path_length', 'num_digits',
@@ -309,7 +347,8 @@ def extract_features(url: str) -> Dict[str, Any]:
                     'has_https', 'has_port', 'has_at_symbol', 'contains_ip',
                     'has_punycode', 'shortener_detected', 'paste_service_detected',
                     'has_suspicious_words', 'tld_risk', 'excessive_subdomains',
-                    'digit_ratio', 'num_params', 'special_chars']:
+                    'digit_ratio', 'num_params', 'special_chars',
+                    'brand_impersonation']:
             features[key] = 0
 
     return features
@@ -341,10 +380,10 @@ def extract_features_with_tranco(url: str, tranco_service=None) -> Dict[str, Any
     # Primero extraer features basicas
     features = extract_features(url)
 
-    # Inicializar features de Tranco
+    # Inicializar features de Tranco (brand_impersonation ya viene de
+    # extract_features)
     features['in_tranco'] = 0
     features['tranco_rank'] = 0
-    features['brand_impersonation'] = 0
 
     if tranco_service is None:
         return features
@@ -360,25 +399,6 @@ def extract_features_with_tranco(url: str, tranco_service=None) -> Dict[str, Any
         else:
             features['in_tranco'] = 0
             features['tranco_rank'] = 0
-
-        # Detectar suplantacion de marca
-        # Si la URL menciona una marca conocida pero NO es el dominio oficial
-        url_lower = url.lower()
-        parsed = urlparse(url)
-        domain = parsed.netloc.lower()
-
-        # Remover www
-        if domain.startswith('www.'):
-            domain = domain[4:]
-
-        for brand, official_domain in OFFICIAL_DOMAINS.items():
-            if brand in url_lower:
-                # La URL menciona la marca
-                if official_domain not in domain and domain != official_domain:
-                    # Pero NO es el dominio oficial - posible suplantacion
-                    features['brand_impersonation'] = 1
-                    logger.debug(f"Posible suplantacion de {brand}: {domain}")
-                    break
 
     except Exception as e:
         logger.error(f"Error en verificacion Tranco: {e}")

@@ -457,54 +457,76 @@ Reporta URLs sospechosas desde la app movil.
 
 | Metrica | Valor |
 |---------|-------|
-| Total URLs Train | 6,000 |
-| Legitimas | 3,000 (50%) |
-| Maliciosas | 3,000 (50%) |
-| URLs Validacion | 800 |
-| URLs Test | 800 |
-| Verificacion VT | Si |
+| Total de URLs | 39.928 |
+| Legitimas | 19.965 (50%) |
+| Maliciosas | 19.963 (50%) |
+| Train / Validacion / Test | 23.956 / 7.986 / 7.986 |
+| Dominios compartidos entre splits | 0 |
 
 ### Fuentes de Datos
 
 | Fuente | Tipo |
 |--------|------|
-| Phishing.Database | URLs phishing verificadas |
-| Tranco Top 1M | URLs legitimas |
-| VirusTotal | Verificacion de maliciosas |
+| PhiUSIIL (UCI) | Phishing y portadas legitimas. Su etiqueta es la inversa de la del proyecto y se corrige al cargar |
+| Enlaces externos citados en Wikipedia | Legitimas con ruta |
+| Phishing.Database | Solo evaluacion externa: nunca se entrena con ella |
+| ISCX-URL2016 | Solo evaluacion externa |
 
 ### Entrenar Modelo
 
 ```bash
-# 1. Regenerar splits train/val/test (estratificados, sin fuga de datos)
-python scripts/rebuild_splits.py
+# 1. Construir el dataset (descarga PhiUSIIL la primera vez)
+python scripts/build_dataset.py
 
-# 2. Entrenar y evaluar sobre test held-out
-python scripts/train_model_v3.py
+# 2. Entrenar, medir y guardar el modelo
+python scripts/train_model.py
 
-# 3. Actualizar AUTHORIZED_MODEL_HASH en backend/app/services/predictor.py
-#    con el hash que imprime el paso anterior
+# 3. Copiar en AUTHORIZED_MODEL_HASH (backend/app/services/predictor.py)
+#    el hash que imprime el paso anterior
+
+# 4. Recalibrar los pesos del motor heuristico
+python scripts/calibrate_heuristic_weights.py
 ```
 
 ### Metricas del Modelo ML
 
-Modelo v3 (GradientBoosting, sin las features in_tranco/tranco_rank que
-presentaban fuga de datos), medido sobre 1200 URLs held-out:
+Gradient Boosting de 100 arboles (no es una red neuronal) con 22 features del texto de
+la URL. Medido sobre 7.986 URLs de dominios que el modelo nunca vio:
 
 | Metrica | Valor |
 |---------|-------|
-| Accuracy | 95.9% |
-| Precision | 93.0% |
-| Recall | 99.3% |
-| F1-Score | 96.1% |
+| Accuracy | 88.6% |
+| Precision | 88.3% |
+| Recall | 89.1% |
+| F1-Score | 88.7% |
+| ROC-AUC | 94.4% |
+
+Fuera de las fuentes con que aprendio: detecta el 75.4% del phishing de
+Phishing.Database y acepta el 89.8% de las legitimas de ISCX-URL2016.
+
+Limites conocidos: marca como maliciosa toda portada legitima escrita con `http://`,
+y da riesgo medio a algunas paginas de inicio de sesion legitimas. Como aprende, como
+decide y el detalle de los limites: **[docs/MODELO_ML.md](docs/MODELO_ML.md)**.
+
+> Hasta el 14 de noviembre de 2026 aqui figuraba 95.9%. Aquel modelo se entreno con un
+> dataset que tenia las etiquetas de PhiUSIIL al reves y marcaba
+> `https://www.bancolombia.com` como riesgo alto. La cifra no media deteccion de
+> phishing. Ver la seccion 8 de docs/MODELO_ML.md.
 
 ### Metricas del Modelo Heuristico
 
+Pesos recalibrados sobre el mismo dataset, buscando la maxima deteccion sin pasar de
+5% de falsos positivos. Modo offline, mismo test que el modelo ML:
+
 | Metrica | Valor |
 |---------|-------|
-| Accuracy | 75.9% |
-| Precision | 87.4% |
-| Recall | 60.4% |
-| F1-Score | 71.4% |
+| Accuracy | 71.2% |
+| Precision | 90.4% |
+| Recall | 47.5% |
+| Falsos positivos | 5.0% |
+
+Es el motor por defecto: da menos falsas alarmas que el modelo ML y detecta menos.
+En modo online se suman Tranco, WHOIS y VirusTotal; esas cifras no estan medidas.
 
 ---
 
@@ -512,17 +534,17 @@ presentaban fuga de datos), medido sobre 1200 URLs held-out:
 
 ### Construccion de Datos
 ```bash
-# Dataset maestro desde fuentes externas (requiere descargar las fuentes)
+# Dataset desde fuentes publicas, particion por dominio y conjuntos externos
 python scripts/build_dataset.py
 
-# Regenerar splits train/val/test estratificados sin fuga de datos
-python scripts/rebuild_splits.py
+# Exportar los reportes de usuarios para revisarlos antes de reentrenar
+python scripts/export_feedback_to_dataset.py
 ```
 
 ### Entrenamiento y Calibracion
 ```bash
-# Entrenar el modelo ML y evaluarlo sobre test held-out
-python scripts/train_model_v3.py
+# Entrenar el modelo ML, medirlo y guardarlo
+python scripts/train_model.py
 
 # Calibrar los pesos del motor heuristico (usa el motor real del backend)
 python scripts/calibrate_heuristic_weights.py
@@ -532,9 +554,6 @@ python scripts/calibrate_heuristic_weights.py
 ```bash
 # Motor heuristico en modo offline puro (metodologia del Capitulo IV)
 python scripts/evaluate_offline.py test.csv
-
-# Reporte completo de ML con figuras para la tesis
-python scripts/ml_evaluation_complete.py
 ```
 
 ### Pruebas del backend
@@ -543,32 +562,23 @@ cd backend
 python -m pytest tests/ -q
 ```
 
-### Datos de VirusTotal
-```bash
-# Verificar URLs de prueba
-python scripts/fetch_virustotal_data.py --verify
-
-# Enriquecer dataset existente
-python scripts/fetch_virustotal_data.py --enrich
-
-# Agregar URLs verificadas al training
-python scripts/fetch_virustotal_data.py --add
-```
-
 ---
 
 ## 11. Resultados de Pruebas
 
-| URL | Score | Nivel | Resultado |
-|-----|-------|-------|-----------|
-| google.com | 0/100 | LOW | Legitimo |
-| paypal.com/login | 0/100 | LOW | Legitimo |
-| pastebin.com/xxx | 30/100 | LOW | Sospechoso |
-| secure-paypal.xyz | 100/100 | HIGH | Phishing |
-| kutt.it/kms-activator | 40/100 | MEDIUM | Sospechoso |
-| amazon-gift-free.top | 100/100 | HIGH | Phishing |
-| 192.168.1.1/login | 100/100 | HIGH | Phishing |
-| bit.ly/free-gift | 40/100 | MEDIUM | Sospechoso |
+Modo offline, 14 de noviembre de 2026:
+
+| URL | Heuristico | ML |
+|-----|------------|----|
+| https://www.google.com | 0 SAFE | 0 SAFE |
+| https://www.bancolombia.com/personas | 0 SAFE | 0 SAFE |
+| https://www.paypal.com/login | 0 SAFE | 13 LOW |
+| https://pastebin.com/cpdmr6HZ | 10 LOW | 83 HIGH |
+| https://bit.ly/free-gift | 32 MEDIUM | 100 HIGH |
+| https://kutt.it/kms-activator | 37 MEDIUM | 100 HIGH |
+| https://secure-paypal.xyz | 100 HIGH | 100 HIGH |
+| https://amazon-gift-free.top | 100 HIGH | 100 HIGH |
+| http://185.220.101.47/login | 100 HIGH | 100 HIGH |
 
 ---
 

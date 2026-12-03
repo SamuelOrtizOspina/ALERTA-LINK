@@ -1,417 +1,409 @@
 #!/usr/bin/env python3
 """
-build_dataset.py - Construye el dataset maestro unificado para ALERTA-LINK
+build_dataset.py - Construye el dataset de entrenamiento desde fuentes publicas
 
-Este script:
-1. Lee datos de PhiUSIIL (dataset academico con labels 0/1)
-2. Lee datos de Phishing.Database (URLs de phishing, label=1)
-3. Lee datos de URLhaus (URLs de malware, label=1)
-4. Normaliza, deduplica y genera splits train/val/test
+FUENTES
+-------
+1. PhiUSIIL (UCI, id 967): 134.850 legitimas + 100.945 phishing.
+   OJO: en PhiUSIIL la etiqueta 1 es LEGITIMA y la 0 es PHISHING, al reves que
+   en este proyecto (1 = maliciosa). Aqui se invierte de forma explicita y se
+   comprueba con los conteos publicados; si no cuadran, el script se detiene.
+   El dataset anterior se cargo sin invertir y quedo con las clases cruzadas.
+
+2. Enlaces externos de Wikipedia (es, en, pt, fr, de): legitimas CON RUTA.
+   Hacen falta porque las 134.850 legitimas de PhiUSIIL son todas de la forma
+   https://www.dominio sin ruta: entrenando solo con ellas el modelo aprende
+   "tiene ruta = phishing". La lista recolectada queda versionada en
+   datasets/sources/wikipedia_extlinks.txt para que el dataset sea reproducible.
+
+CONJUNTOS EXTERNOS (nunca se entrena con ellos)
+-----------------------------------------------
+- datasets/external/phish_phishingdb.csv : phishing de Phishing.Database que ya
+  estaba en el repositorio. Otra fuente y otra epoca que PhiUSIIL.
+- datasets/external/legit_iscx.csv       : URLs benignas de ISCX-URL2016.
+Sirven para medir si el modelo generaliza fuera de las fuentes con que aprendio.
+
+DECISIONES
+----------
+- Normalizacion: la misma funcion que usa el backend (app.core.security
+  normalize_url: minusculas, sin fragmento, sin barra final). Asi ninguna
+  diferencia de formato entre fuentes puede servirle de pista al modelo.
+- Features: las calcula app.services.feature_extractor, el mismo codigo que
+  corre en produccion.
+- Variantes de las portadas legitimas: a una parte se le quita "www." y a otra
+  se le pone http. Es el mismo sitio, la etiqueta no cambia, y evita que el
+  modelo aprenda "sin www = phishing" o "http = phishing" solo porque PhiUSIIL
+  recogio todas sus legitimas con https://www.
+- Particion por dominio registrable (eTLD+1 con la Public Suffix List, incluida
+  la seccion privada: cada sitio de firebaseapp.com o weebly.com cuenta aparte).
+  Ningun dominio aparece en dos splits.
 
 Uso:
     python scripts/build_dataset.py
 
+Requiere: pandas, scikit-learn, tldextract.
+
 Salida:
-    datasets/processed/dataset_master.csv
-    datasets/splits/train.csv
-    datasets/splits/val.csv
-    datasets/splits/test.csv
+    datasets/splits/{train,val,test}.csv
+    datasets/splits/manifiesto.json
+    datasets/external/{phish_phishingdb,legit_iscx}.csv
 """
 
-import os
-import sys
-import json
 import hashlib
-import logging
+import io
+import json
+import random
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+import zipfile
+from collections import Counter
 from pathlib import Path
-from datetime import datetime
-from urllib.parse import urlparse
-from typing import Optional
 
 import pandas as pd
-from sklearn.model_selection import train_test_split
+import tldextract
+from sklearn.model_selection import StratifiedGroupKFold
 
-# Configuracion de logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+RAIZ = Path(__file__).parent.parent
+sys.path.insert(0, str(RAIZ / "backend"))
+sys.dont_write_bytecode = True
 
-# Rutas del proyecto
-PROJECT_ROOT = Path(__file__).parent.parent
-DATOS_MALOS = PROJECT_ROOT / "Datos_Malos"
-BUENOS_DATOS = PROJECT_ROOT / "Buenos_Datos"
-DATOS_YA_ENTRENADOS = PROJECT_ROOT / "datos_ya_entrenados_pushing"
-DATASETS_DIR = PROJECT_ROOT / "datasets"
-PROCESSED_DIR = DATASETS_DIR / "processed"
-SPLITS_DIR = DATASETS_DIR / "splits"
+from app.core.security import normalize_url  # noqa: E402
+from app.services.feature_extractor import extract_features  # noqa: E402
 
-# Configuracion
-RANDOM_STATE = 42
-TRAIN_RATIO = 0.70
-VAL_RATIO = 0.15
-TEST_RATIO = 0.15
+SEMILLA = 42
+RAW = RAIZ / "datasets" / "raw"            # descargas, fuera de git
+SOURCES = RAIZ / "datasets" / "sources"    # listas recolectadas, versionadas
+SPLITS = RAIZ / "datasets" / "splits"
+EXTERNAL = RAIZ / "datasets" / "external"
+
+PHIUSIIL_URL = "https://archive.ics.uci.edu/static/public/967/phiusiil+phishing+url+dataset.zip"
+PHIUSIIL_SHA256 = "0a639fd03aea6308c5b1c10c92aa23c2ce1505447a9137271865cd0badc9a59a"
+PHIUSIIL_LEGITIMAS, PHIUSIIL_PHISHING = 134850, 100945   # conteos publicados por UCI
+
+ISCX_URL = ("https://raw.githubusercontent.com/shreyagopal/"
+            "Phishing-Website-Detection-by-Machine-Learning-Techniques/master/"
+            "DataFiles/1.Benign_list_big_final.csv")
+
+WIKIS = ("es", "es", "es", "en", "en", "pt", "fr", "de")   # es pesa mas: contexto local
+COMMIT_DATASET_ANTERIOR = "c709cee"   # ultimo commit con el dataset antiguo
+AGENTE = "ALERTA-LINK-dataset-builder/1.0 (proyecto academico de deteccion de phishing)"
+
+N_PORTADAS = 10000        # legitimas sin ruta (PhiUSIIL)
+N_CON_RUTA = 10000        # legitimas con ruta (Wikipedia)
+N_PHISHING = 20000        # phishing (PhiUSIIL)
+MAX_POR_DOMINIO_WIKI = 3
+MAX_POR_DOMINIO_PHISH = 2
+FRAC_SIN_WWW = 0.30
+FRAC_HTTP = 0.15
+
+FEATURES = [
+    'url_length', 'domain_length', 'path_length', 'num_digits',
+    'num_hyphens', 'num_dots', 'num_subdomains', 'entropy',
+    'has_https', 'has_port', 'has_at_symbol', 'contains_ip',
+    'has_punycode', 'shortener_detected', 'paste_service_detected',
+    'has_suspicious_words', 'tld_risk', 'excessive_subdomains',
+    'digit_ratio', 'num_params', 'special_chars', 'brand_impersonation',
+]
+
+# Public Suffix List empaquetada con tldextract: sin red y reproducible.
+_psl = tldextract.TLDExtract(suffix_list_urls=(), include_psl_private_domains=True)
 
 
-def normalize_url(url: str) -> str:
-    """Normaliza una URL: lowercase, sin trailing slash."""
-    if not url:
-        return ""
-    url = url.strip().lower()
-    if url.endswith('/'):
-        url = url[:-1]
-    return url
+def dominio_registrable(url: str) -> str:
+    host = urllib.parse.urlparse(url).hostname or ""
+    r = _psl(host)
+    return (r.top_domain_under_public_suffix or host).lower()
 
 
-def hash_url(url: str) -> str:
-    """Genera hash SHA256 de la URL normalizada."""
-    return hashlib.sha256(url.encode('utf-8')).hexdigest()
+def sha256(ruta: Path) -> str:
+    return hashlib.sha256(ruta.read_bytes()).hexdigest()
 
 
-def is_valid_url(url: str) -> bool:
-    """Valida que la URL tenga formato correcto."""
-    if not url or len(url) < 10:
+def descargar(url: str, destino: Path) -> None:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    print(f"  descargando {url}")
+    req = urllib.request.Request(url, headers={"User-Agent": AGENTE})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        destino.write_bytes(r.read())
+
+
+def url_valida(u: str) -> bool:
+    if not isinstance(u, str) or not 10 <= len(u) <= 400:
         return False
     try:
-        result = urlparse(url)
-        return result.scheme in ('http', 'https') and bool(result.netloc)
-    except Exception:
+        p = urllib.parse.urlparse(u)
+    except ValueError:
         return False
+    return p.scheme in ("http", "https") and bool(p.hostname) and "." in p.hostname
 
 
-def load_phiusiil() -> pd.DataFrame:
-    """Carga el dataset PhiUSIIL (academico con labels)."""
-    csv_path = DATOS_YA_ENTRENADOS / "PhiUSIIL_Phishing_URL_Dataset.csv"
+# ---------------------------------------------------------------------------
+# FUENTES
+# ---------------------------------------------------------------------------
+def cargar_phiusiil() -> pd.DataFrame:
+    zip_path = RAW / "phiusiil" / "phiusiil.zip"
+    if not zip_path.exists():
+        descargar(PHIUSIIL_URL, zip_path)
+    if sha256(zip_path) != PHIUSIIL_SHA256:
+        sys.exit("PhiUSIIL: el SHA-256 del zip no coincide con el esperado.")
 
-    if not csv_path.exists():
-        logger.warning(f"PhiUSIIL no encontrado en {csv_path}")
-        return pd.DataFrame()
+    with zipfile.ZipFile(zip_path) as z:
+        df = pd.read_csv(z.open("PhiUSIIL_Phishing_URL_Dataset.csv"),
+                         usecols=["URL", "label"], encoding="utf-8-sig")
 
-    logger.info(f"Cargando PhiUSIIL desde {csv_path}")
+    conteo = df["label"].value_counts().to_dict()
+    if conteo.get(1) != PHIUSIIL_LEGITIMAS or conteo.get(0) != PHIUSIIL_PHISHING:
+        sys.exit(f"PhiUSIIL: conteos inesperados {conteo}. No se puede garantizar "
+                 "el sentido de la etiqueta; se detiene.")
 
-    try:
-        df = pd.read_csv(csv_path, low_memory=False)
-        logger.info(f"PhiUSIIL: {len(df)} filas cargadas")
-
-        # Buscar columna de URL
-        url_col = None
-        for col in ['URL', 'url', 'Url']:
-            if col in df.columns:
-                url_col = col
-                break
-
-        if url_col is None:
-            logger.error("No se encontro columna URL en PhiUSIIL")
-            return pd.DataFrame()
-
-        # Buscar columna de label
-        label_col = None
-        for col in ['label', 'Label', 'LABEL']:
-            if col in df.columns:
-                label_col = col
-                break
-
-        if label_col is None:
-            logger.error("No se encontro columna label en PhiUSIIL")
-            return pd.DataFrame()
-
-        # Crear dataframe normalizado
-        result = pd.DataFrame({
-            'url': df[url_col].astype(str),
-            'label': df[label_col].astype(int),
-            'source': 'phiusiil',
-            'threat_type': df[label_col].apply(lambda x: 'phishing' if x == 1 else 'legitimate')
-        })
-
-        logger.info(f"PhiUSIIL procesado: {len(result)} URLs")
-        logger.info(f"  - Legitimas (0): {len(result[result['label'] == 0])}")
-        logger.info(f"  - Maliciosas (1): {len(result[result['label'] == 1])}")
-
-        return result
-
-    except Exception as e:
-        logger.error(f"Error cargando PhiUSIIL: {e}")
-        return pd.DataFrame()
+    # INVERSION: PhiUSIIL 1 = legitima  ->  proyecto 0 = legitima
+    #            PhiUSIIL 0 = phishing  ->  proyecto 1 = maliciosa
+    df["label"] = 1 - df["label"]
+    df = df.rename(columns={"URL": "url"})
+    print(f"  PhiUSIIL: {len(df)} filas; tras invertir, legitimas(0)="
+          f"{(df.label == 0).sum()} maliciosas(1)={(df.label == 1).sum()}")
+    return df
 
 
-def load_phishing_database() -> pd.DataFrame:
-    """Carga URLs de Phishing.Database (todas son phishing, label=1)."""
-    txt_path = BUENOS_DATOS / "Phishing.Database-master" / "phishing-links-ACTIVE.txt"
+def recolectar_wikipedia(destino: Path, objetivo: int) -> None:
+    """Enlaces externos de articulos al azar. Solo se ejecuta si no hay lista."""
+    por_dominio, urls, peticiones = Counter(), [], 0
+    while len(urls) < objetivo and peticiones < 900:
+        lang = WIKIS[peticiones % len(WIKIS)]
+        api = (f"https://{lang}.wikipedia.org/w/api.php?action=query&generator=random"
+               "&grnnamespace=0&grnlimit=20&prop=extlinks&ellimit=500&format=json")
+        peticiones += 1
+        try:
+            req = urllib.request.Request(api, headers={"User-Agent": AGENTE})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                paginas = json.load(r).get("query", {}).get("pages", {})
+        except Exception as e:
+            print(f"    peticion {peticiones} fallo: {e}")
+            time.sleep(3)
+            continue
+        for pag in paginas.values():
+            for e in pag.get("extlinks", []):
+                u = e.get("*") or e.get("url") or ""
+                if u.startswith("//"):
+                    u = "https:" + u
+                if not url_valida(u):
+                    continue
+                p = urllib.parse.urlparse(u)
+                if len(p.path) <= 1:
+                    continue                      # aqui solo interesan las que tienen ruta
+                dom = dominio_registrable(u)
+                if any(x in dom for x in ("wikipedia.", "wikimedia.", "wikidata.",
+                                          "archive.org", "archive.today", "archive.ph")):
+                    continue                      # archivos web: incrustan URLs ajenas
+                if por_dominio[dom] >= MAX_POR_DOMINIO_WIKI * 2:
+                    continue
+                por_dominio[dom] += 1
+                urls.append(u)
+        if peticiones % 25 == 0:
+            print(f"    {peticiones} peticiones, {len(urls)} URLs, {len(por_dominio)} dominios")
+        time.sleep(0.25)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    destino.write_text("\n".join(sorted(set(urls))) + "\n", encoding="utf-8")
+    print(f"  Wikipedia: {len(set(urls))} URLs guardadas en {destino}")
 
-    if not txt_path.exists():
-        logger.warning(f"Phishing.Database no encontrado en {txt_path}")
-        return pd.DataFrame()
 
-    logger.info(f"Cargando Phishing.Database desde {txt_path}")
+def cargar_wikipedia() -> list:
+    ruta = SOURCES / "wikipedia_extlinks.txt"
+    if not ruta.exists():
+        print("  recolectando enlaces externos de Wikipedia (unos minutos)...")
+        recolectar_wikipedia(ruta, objetivo=N_CON_RUTA * 3)
+    return [u for u in ruta.read_text(encoding="utf-8").splitlines() if url_valida(u)]
 
-    try:
+
+def phishing_externo_del_repo() -> list:
+    """Phishing de Phishing.Database que traia el dataset anterior.
+
+    Se extrae una sola vez del commit que contenia aquel dataset y queda
+    versionado en datasets/sources/, para no depender del historial despues.
+    """
+    ruta = SOURCES / "phishingdb_urls.txt"
+    if not ruta.exists():
         urls = []
-        with open(txt_path, 'r', encoding='utf-8', errors='ignore') as f:
-            for line in f:
-                url = line.strip()
-                if url and not url.startswith('#'):
-                    urls.append(url)
-
+        for nombre in ("train", "val", "test"):
+            r = subprocess.run(
+                ["git", "show", f"{COMMIT_DATASET_ANTERIOR}:datasets/splits/{nombre}.csv"],
+                capture_output=True, cwd=RAIZ, check=False)
+            if r.returncode != 0:
+                continue
+            df = pd.read_csv(io.BytesIO(r.stdout), usecols=["url", "label", "path_length"])
+            # En aquel dataset las filas label=1 con ruta venian de Phishing.Database;
+            # se descartan las paginas del agregador URLhaus, que no son la URL maliciosa.
+            s = df[(df.label == 1) & (df.path_length > 1)
+                   & ~df.url.str.contains("urlhaus.abuse.ch")]
+            urls += s.url.tolist()
         if not urls:
-            logger.warning("No se encontraron URLs en Phishing.Database")
-            return pd.DataFrame()
-
-        result = pd.DataFrame({
-            'url': urls,
-            'label': 1,
-            'source': 'phishing_database',
-            'threat_type': 'phishing'
-        })
-
-        logger.info(f"Phishing.Database: {len(result)} URLs cargadas")
-        return result
-
-    except Exception as e:
-        logger.error(f"Error cargando Phishing.Database: {e}")
-        return pd.DataFrame()
+            return []
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text("\n".join(sorted(set(urls))) + "\n", encoding="utf-8")
+    return ruta.read_text(encoding="utf-8").splitlines()
 
 
-def load_urlhaus() -> pd.DataFrame:
-    """Carga URLs de URLhaus (malware, label=1)."""
-    # Intentar cargar CSV
-    csv_path = DATOS_MALOS / "otro_datos"
-    json_path = DATOS_MALOS / "datos_jison"
-
-    urls = []
-
-    # Cargar CSV
-    if csv_path.exists():
-        logger.info(f"Cargando URLhaus CSV desde {csv_path}")
+def legitimas_iscx() -> list:
+    ruta = RAW / "iscx" / "benign.csv"
+    if not ruta.exists():
         try:
-            with open(csv_path, 'r', encoding='utf-8', errors='ignore') as f:
-                for line in f:
-                    line = line.strip()
-                    if line and not line.startswith('#'):
-                        # Extraer URL del CSV (formato: id,dateadded,url,...)
-                        parts = line.split(',')
-                        if len(parts) >= 3:
-                            url = parts[2].strip('"')
-                            if url.startswith('http'):
-                                urls.append(url)
+            descargar(ISCX_URL, ruta)
         except Exception as e:
-            logger.error(f"Error cargando URLhaus CSV: {e}")
-
-    # Cargar JSON (formato: dict con IDs como keys, cada value es lista con objetos)
-    if json_path.exists():
-        logger.info(f"Cargando URLhaus JSON desde {json_path}")
-        try:
-            with open(json_path, 'r', encoding='utf-8', errors='ignore') as f:
-                data = json.load(f)
-
-            # Formato: {"3748722": [{"url": "http://...", ...}], ...}
-            if isinstance(data, dict):
-                for key, items in data.items():
-                    if isinstance(items, list):
-                        for item in items:
-                            if isinstance(item, dict) and 'url' in item:
-                                urls.append(item['url'])
-                    elif isinstance(items, dict) and 'url' in items:
-                        urls.append(items['url'])
-
-            logger.info(f"URLhaus JSON: {len(urls)} URLs extraidas")
-
-        except json.JSONDecodeError as e:
-            logger.error(f"Error parseando URLhaus JSON: {e}")
-        except Exception as e:
-            logger.error(f"Error cargando URLhaus JSON: {e}")
-
-    if not urls:
-        logger.warning("No se encontraron URLs en URLhaus")
-        return pd.DataFrame()
-
-    result = pd.DataFrame({
-        'url': urls,
-        'label': 1,
-        'source': 'urlhaus',
-        'threat_type': 'malware'
-    })
-
-    logger.info(f"URLhaus: {len(result)} URLs cargadas")
-    return result
+            print(f"  ISCX no disponible ({e}); se omite ese conjunto externo.")
+            return []
+    return [l.strip() for l in ruta.read_text(encoding="utf-8", errors="replace").splitlines()]
 
 
-def build_master_dataset() -> pd.DataFrame:
-    """Construye el dataset maestro unificando todas las fuentes."""
-    logger.info("="*60)
-    logger.info("Construyendo dataset maestro ALERTA-LINK")
-    logger.info("="*60)
-
-    # Cargar todas las fuentes
-    dfs = []
-
-    df_phiusiil = load_phiusiil()
-    if not df_phiusiil.empty:
-        dfs.append(df_phiusiil)
-
-    df_phishing_db = load_phishing_database()
-    if not df_phishing_db.empty:
-        dfs.append(df_phishing_db)
-
-    df_urlhaus = load_urlhaus()
-    if not df_urlhaus.empty:
-        dfs.append(df_urlhaus)
-
-    if not dfs:
-        logger.error("No se cargaron datos de ninguna fuente")
-        return pd.DataFrame()
-
-    # Concatenar todos los dataframes
-    logger.info("Concatenando fuentes...")
-    master = pd.concat(dfs, ignore_index=True)
-    logger.info(f"Total URLs antes de limpieza: {len(master)}")
-
-    # Normalizar URLs
-    logger.info("Normalizando URLs...")
-    master['url_normalized'] = master['url'].apply(normalize_url)
-
-    # Filtrar URLs invalidas
-    logger.info("Filtrando URLs invalidas...")
-    valid_mask = master['url_normalized'].apply(is_valid_url)
-    invalid_count = (~valid_mask).sum()
-    master = master[valid_mask].copy()
-    logger.info(f"URLs invalidas eliminadas: {invalid_count}")
-
-    # Generar hash para deduplicacion
-    logger.info("Generando hashes...")
-    master['url_hash'] = master['url_normalized'].apply(hash_url)
-
-    # Deduplicar (mantener primera ocurrencia, priorizando maliciosas)
-    logger.info("Deduplicando...")
-    # Ordenar para que maliciosos (label=1) aparezcan primero
-    master = master.sort_values('label', ascending=False)
-    before_dedup = len(master)
-    master = master.drop_duplicates(subset='url_hash', keep='first')
-    after_dedup = len(master)
-    logger.info(f"Duplicados eliminados: {before_dedup - after_dedup}")
-
-    # Agregar timestamp
-    master['created_at'] = datetime.now().isoformat()
-
-    # Ordenar columnas
-    master = master[['url', 'url_normalized', 'url_hash', 'label',
-                     'source', 'threat_type', 'created_at']]
-
-    logger.info("="*60)
-    logger.info("ESTADISTICAS DEL DATASET MAESTRO")
-    logger.info("="*60)
-    logger.info(f"Total URLs: {len(master)}")
-    logger.info(f"URLs legitimas (0): {len(master[master['label'] == 0])}")
-    logger.info(f"URLs maliciosas (1): {len(master[master['label'] == 1])}")
-    logger.info(f"Balance: {len(master[master['label'] == 0]) / len(master) * 100:.1f}% legitimas")
-    logger.info("Por fuente:")
-    for source, count in master['source'].value_counts().items():
-        logger.info(f"  - {source}: {count}")
-
-    return master
+# ---------------------------------------------------------------------------
+# CONSTRUCCION
+# ---------------------------------------------------------------------------
+def limitar_por_dominio(urls: list, maximo: int, rng: random.Random) -> list:
+    urls = list(urls)
+    rng.shuffle(urls)
+    visto, out = Counter(), []
+    for u in urls:
+        d = dominio_registrable(u)
+        if visto[d] < maximo:
+            visto[d] += 1
+            out.append(u)
+    return out
 
 
-def create_splits(master: pd.DataFrame) -> tuple:
-    """Crea splits estratificados train/val/test."""
-    logger.info("Creando splits estratificados...")
-
-    # Primer split: train vs (val+test)
-    train_df, temp_df = train_test_split(
-        master,
-        test_size=(VAL_RATIO + TEST_RATIO),
-        stratify=master['label'],
-        random_state=RANDOM_STATE
-    )
-
-    # Segundo split: val vs test
-    relative_test_size = TEST_RATIO / (VAL_RATIO + TEST_RATIO)
-    val_df, test_df = train_test_split(
-        temp_df,
-        test_size=relative_test_size,
-        stratify=temp_df['label'],
-        random_state=RANDOM_STATE
-    )
-
-    # Agregar columna split
-    train_df = train_df.copy()
-    train_df['split'] = 'train'
-
-    val_df = val_df.copy()
-    val_df['split'] = 'val'
-
-    test_df = test_df.copy()
-    test_df['split'] = 'test'
-
-    logger.info(f"Train: {len(train_df)} ({len(train_df)/len(master)*100:.1f}%)")
-    logger.info(f"Val: {len(val_df)} ({len(val_df)/len(master)*100:.1f}%)")
-    logger.info(f"Test: {len(test_df)} ({len(test_df)/len(master)*100:.1f}%)")
-
-    return train_df, val_df, test_df
+def variante_portada(u: str, rng: random.Random) -> tuple:
+    """Devuelve (url, variante). Mismo sitio, misma etiqueta."""
+    x = rng.random()
+    if x < FRAC_SIN_WWW:
+        return u.replace("://www.", "://", 1), "sin_www"
+    if x < FRAC_SIN_WWW + FRAC_HTTP:
+        return u.replace("https://", "http://", 1), "http"
+    return u, "original"
 
 
-def main():
-    """Funcion principal."""
-    logger.info("Iniciando construccion del dataset...")
+def con_features(filas: list) -> pd.DataFrame:
+    """filas: (url_normalizada, label, source, variante)."""
+    registros = []
+    for url, label, source, variante in filas:
+        f = extract_features(url)
+        registros.append({**{k: f[k] for k in FEATURES}, "url": url, "label": label,
+                          "source": source, "variante": variante,
+                          "domain_group": dominio_registrable(url)})
+    return pd.DataFrame(registros)
 
-    # Crear directorios si no existen
-    PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
-    SPLITS_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Construir dataset maestro
-    master = build_master_dataset()
+def main() -> None:
+    rng = random.Random(SEMILLA)
+    print("1. Fuentes")
+    phi = cargar_phiusiil()
+    wiki = cargar_wikipedia()
+    print(f"  Wikipedia: {len(wiki)} URLs con ruta disponibles")
 
-    if master.empty:
-        logger.error("No se pudo construir el dataset maestro")
-        sys.exit(1)
+    print("2. Seleccion y normalizacion")
+    filas, vistas = [], set()
 
-    # Crear splits
-    train_df, val_df, test_df = create_splits(master)
+    def anadir(url, label, source, variante="original"):
+        n = normalize_url(url)
+        if url_valida(n) and n not in vistas:
+            vistas.add(n)
+            filas.append((n, label, source, variante))
+            return True
+        return False
 
-    # Agregar split al maestro
-    master_with_split = pd.concat([train_df, val_df, test_df], ignore_index=True)
+    portadas = limitar_por_dominio(phi[phi.label == 0].url.tolist(), 1, rng)[:N_PORTADAS]
+    for u in portadas:
+        v, nombre = variante_portada(u, rng)
+        anadir(v, 0, "phiusiil_legit", nombre)
 
-    # Guardar archivos
-    logger.info("Guardando archivos...")
+    n = 0
+    for u in limitar_por_dominio(wiki, MAX_POR_DOMINIO_WIKI, rng):
+        if n >= N_CON_RUTA:
+            break
+        n += anadir(u, 0, "wikipedia_extlinks")
 
-    master_path = PROCESSED_DIR / "dataset_master.csv"
-    master_with_split.to_csv(master_path, index=False)
-    logger.info(f"Guardado: {master_path}")
+    n = 0
+    for u in limitar_por_dominio(phi[phi.label == 1].url.tolist(), MAX_POR_DOMINIO_PHISH, rng):
+        if n >= N_PHISHING:
+            break
+        n += anadir(u, 1, "phiusiil_phish")
 
-    train_path = SPLITS_DIR / "train.csv"
-    train_df.to_csv(train_path, index=False)
-    logger.info(f"Guardado: {train_path}")
+    df = con_features(filas)
 
-    val_path = SPLITS_DIR / "val.csv"
-    val_df.to_csv(val_path, index=False)
-    logger.info(f"Guardado: {val_path}")
+    # Un dominio que aparece con las dos etiquetas (p.ej. un sitio legitimo
+    # comprometido) no puede ensenar nada limpio: se retira entero.
+    mixtos = df.groupby("domain_group").label.nunique()
+    mixtos = set(mixtos[mixtos > 1].index)
+    df = df[~df.domain_group.isin(mixtos)].reset_index(drop=True)
+    print(f"  {len(df)} filas ({(df.label == 0).sum()} legitimas, {(df.label == 1).sum()} "
+          f"maliciosas); retirados {len(mixtos)} dominios con ambas etiquetas")
 
-    test_path = SPLITS_DIR / "test.csv"
-    test_df.to_csv(test_path, index=False)
-    logger.info(f"Guardado: {test_path}")
+    print("3. Particion por dominio (60/20/20)")
+    sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=SEMILLA)
+    pliegues = [idx for _, idx in sgkf.split(df, df.label, df.domain_group)]
+    partes = {"test": df.iloc[pliegues[0]], "val": df.iloc[pliegues[1]],
+              "train": df.iloc[sorted(i for p in pliegues[2:] for i in p)]}
 
-    # Guardar estadisticas
-    stats = {
-        'total_urls': len(master),
-        'legitimate_count': int(len(master[master['label'] == 0])),
-        'malicious_count': int(len(master[master['label'] == 1])),
-        'sources': master['source'].value_counts().to_dict(),
-        'splits': {
-            'train': len(train_df),
-            'val': len(val_df),
-            'test': len(test_df)
+    doms = {k: set(v.domain_group) for k, v in partes.items()}
+    solape = {"train_val": len(doms["train"] & doms["val"]),
+              "train_test": len(doms["train"] & doms["test"]),
+              "val_test": len(doms["val"] & doms["test"])}
+    if any(solape.values()):
+        sys.exit(f"Solape de dominio entre splits: {solape}")
+
+    SPLITS.mkdir(parents=True, exist_ok=True)
+    manifiesto = {
+        "script": "scripts/build_dataset.py", "semilla": SEMILLA,
+        "convencion_etiqueta": "0 = legitima, 1 = maliciosa",
+        "fuentes": {
+            "phiusiil": {"url": PHIUSIIL_URL, "sha256_zip": PHIUSIIL_SHA256,
+                         "nota": "etiqueta invertida al cargar (en PhiUSIIL 1 = legitima)"},
+            "wikipedia_extlinks": {"archivo": "datasets/sources/wikipedia_extlinks.txt",
+                                   "sha256": sha256(SOURCES / "wikipedia_extlinks.txt")},
         },
-        'created_at': datetime.now().isoformat(),
-        'random_state': RANDOM_STATE
+        "normalizacion": "app.core.security.normalize_url (la de produccion)",
+        "features": FEATURES,
+        "solape_de_dominio": solape,
+        "dominios_con_ambas_etiquetas_retirados": len(mixtos),
+        "splits": {},
     }
+    for nombre, parte in partes.items():
+        ruta = SPLITS / f"{nombre}.csv"
+        parte.to_csv(ruta, index=False, lineterminator="\n")
+        manifiesto["splits"][nombre] = {
+            "filas": len(parte), "legitimas": int((parte.label == 0).sum()),
+            "maliciosas": int((parte.label == 1).sum()), "dominios": len(doms[nombre]),
+            "por_fuente": parte.source.value_counts().to_dict(), "sha256": sha256(ruta),
+        }
+        print(f"  {nombre:<5} {len(parte):6d} filas  {len(doms[nombre]):6d} dominios  "
+              f"{parte.source.value_counts().to_dict()}")
 
-    stats_path = PROCESSED_DIR / "dataset_stats.json"
-    with open(stats_path, 'w') as f:
-        json.dump(stats, f, indent=2)
-    logger.info(f"Estadisticas guardadas: {stats_path}")
+    print("4. Conjuntos externos (no se entrena con ellos)")
+    EXTERNAL.mkdir(parents=True, exist_ok=True)
+    usados = set(df.domain_group)
 
-    logger.info("="*60)
-    logger.info("DATASET CONSTRUIDO EXITOSAMENTE")
-    logger.info("="*60)
+    def externo(urls, label, source, nombre, maximo, por_dominio):
+        sel, v = [], set()
+        for u in limitar_por_dominio([u for u in urls if url_valida(u)], por_dominio, rng):
+            nrm = normalize_url(u)
+            if url_valida(nrm) and nrm not in v and dominio_registrable(nrm) not in usados:
+                v.add(nrm)
+                sel.append((nrm, label, source, "original"))
+            if len(sel) >= maximo:
+                break
+        ext = con_features(sel)
+        ruta = EXTERNAL / nombre
+        ext.to_csv(ruta, index=False, lineterminator="\n")
+        manifiesto.setdefault("externos", {})[nombre] = {"filas": len(ext), "sha256": sha256(ruta)}
+        print(f"  {nombre}: {len(ext)} filas (dominios ausentes del entrenamiento)")
+
+    externo(phishing_externo_del_repo(), 1, "phishing_database", "phish_phishingdb.csv", 3000, 2)
+    # ISCX concentra sus URLs en pocos sitios: se admiten hasta 10 por dominio
+    externo(legitimas_iscx(), 0, "iscx_url_2016", "legit_iscx.csv", 3000, 10)
+
+    (SPLITS / "manifiesto.json").write_text(
+        json.dumps(manifiesto, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("Listo. Siguiente paso: python scripts/train_model.py")
 
 
 if __name__ == "__main__":

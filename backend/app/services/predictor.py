@@ -40,11 +40,13 @@ class URLPredictor:
 
     # Hash SHA256 del modelo autorizado
     # IMPORTANTE: Actualizar este hash cuando se reentrene el modelo
-    # Generar con: python -c "import hashlib; print(hashlib.sha256(open('models/step1_baseline.pkl','rb').read()).hexdigest())"
-    # Modelo v3.0 - GradientBoosting entrenado por scripts/train_model_v3.py
-    # sobre los splits regenerados sin fuga de datos, excluyendo in_tranco y
-    # tranco_rank. Test held-out (1200 URLs): accuracy 95,9% / F1 0,961.
-    AUTHORIZED_MODEL_HASH = "6fc9d38c77001e3126050420198bac08bd65194fe76f7013e50801b70ee85117"
+    # scripts/train_model.py imprime el hash al terminar.
+    # Modelo v4.0 - GradientBoosting entrenado por scripts/train_model.py sobre
+    # el dataset de scripts/build_dataset.py (PhiUSIIL con la etiqueta corregida
+    # + legitimas con ruta, particion por dominio, 22 features de la URL).
+    # Test con dominios nunca vistos: accuracy 88,6%. Detalle y limites en
+    # docs/MODELO_ML.md y reports/model_metrics.json.
+    AUTHORIZED_MODEL_HASH = "474357544284cd74a73bc6982b393d1ef792118489b26ce27fe3e7ba0d809ff5"
 
     def __init__(self):
         self.pipeline = None
@@ -156,7 +158,6 @@ class URLPredictor:
             # Agregar features de Tranco con valores por defecto
             features_dict['in_tranco'] = 0
             features_dict['tranco_rank'] = 0
-            features_dict['brand_impersonation'] = 0
 
         # Generar senales basadas en heuristicas
         signals = self._generate_signals(url, features_dict)

@@ -6,14 +6,23 @@
 
 ## Estado Actual del Modelo
 
-| Metrica | Valor |
-|---------|-------|
-| **Accuracy** | 1.0000 |
-| **Precision** | 1.0000 |
-| **Recall** | 1.0000 |
-| **F1-Score** | 1.0000 |
-| **ROC-AUC** | 1.0000 |
-| **Dataset** | 5,000 URLs |
+> **Aviso (14 de noviembre de 2026). Este documento describe un pipeline que ya no
+> existe** (`train_step1.py`, regresion logistica, 24 features) y sus cifras de 1.0000
+> no son validas: aquel modelo se entreno con `in_tranco`, que era la etiqueta
+> disfrazada de feature, sobre un dataset con etiquetas cruzadas.
+>
+> El modelo vigente es un Gradient Boosting de 22 features entrenado con
+> `scripts/build_dataset.py` y `scripts/train_model.py`. Todo lo actual esta en
+> **[MODELO_ML.md](MODELO_ML.md)**.
+
+| Metrica | Valor | Medido sobre |
+|---------|-------|--------------|
+| **Accuracy** | 88.6% | 7.986 URLs de dominios nunca vistos |
+| **Precision** | 88.3% | idem |
+| **Recall** | 89.1% | idem |
+| **F1-Score** | 88.7% | idem |
+| **ROC-AUC** | 94.4% | idem |
+| **Dataset** | 39.928 URLs | PhiUSIIL (etiqueta corregida) + Wikipedia |
 
 ---
 

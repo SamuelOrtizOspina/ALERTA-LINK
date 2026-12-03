@@ -1,0 +1,44 @@
+url,label,nota
+https://www.bancolombia.com,0,portada banco
+https://www.bancolombia.com/personas,0,banco con ruta
+https://www.davivienda.com,0,portada banco
+https://www.nequi.com.co,0,portada billetera
+https://www.dian.gov.co,0,entidad publica
+https://www.registraduria.gov.co,0,entidad publica
+https://www.banrep.gov.co,0,entidad publica
+https://www.mineducacion.gov.co,0,entidad publica
+https://www.unal.edu.co,0,universidad
+http://www.unal.edu.co,0,universidad escrita con http
+https://www.sena.edu.co,0,educacion
+https://www.eltiempo.com,0,prensa
+https://www.eltiempo.com/colombia/bogota,0,prensa con ruta
+https://www.bbc.com/mundo,0,prensa con ruta
+https://www.google.com,0,portada
+https://www.google.com/search?q=clima+bogota,0,busqueda con parametros
+https://mail.google.com/mail/u/0,0,subdominio con ruta
+https://accounts.google.com/signin,0,inicio de sesion legitimo
+https://login.microsoftonline.com,0,inicio de sesion legitimo
+https://www.paypal.com/co/signin,0,inicio de sesion legitimo
+https://www.netflix.com/co/login,0,inicio de sesion legitimo
+https://www.microsoft.com/es-co/windows,0,producto con ruta
+https://www.amazon.com/dp/B08N5WRWNW,0,ficha de producto
+https://www.mercadolibre.com.co,0,comercio
+https://github.com/scikit-learn/scikit-learn,0,repositorio sin www
+https://docs.python.org/3/library/urllib.parse.html,0,documentacion
+https://es.wikipedia.org/wiki/Phishing,0,enciclopedia
+https://www.youtube.com/watch?v=dQw4w9WgXcQ,0,video con parametro
+https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster,0,foro con ruta larga
+https://www.who.int/es/news-room/fact-sheets,0,organismo internacional
+http://bancolombia-seguridad-verificar.xyz/login,1,ejemplo construido: marca + tld de riesgo
+https://bancolombia.com.verificacion-cuenta.top/personas/ingresar,1,ejemplo construido: dominio real como subdominio
+https://secure-paypal-account-update.com/verify/login.php?id=83472,1,ejemplo construido: marca + palabras de urgencia
+http://185.220.101.47/bancolombia/login.php,1,ejemplo construido: IP como host
+http://nequi-premios.tk/reclamar,1,ejemplo construido: marca + tld gratuito
+https://davivienda-actualizacion-datos.web.app,1,ejemplo construido: marca en hosting gratuito
+https://netflix-pago-rechazado.firebaseapp.com/login,1,ejemplo construido: marca en hosting gratuito
+https://www.paypa1-security.com/signin,1,ejemplo construido: typosquatting
+https://appleid.apple.com.verify-account-locked.info/login,1,ejemplo construido: dominio real como subdominio
+https://dian-devolucion-impuestos.online/formulario,1,ejemplo construido: entidad + tld de riesgo
+https://microsoft-365-login.weebly.com,1,ejemplo construido: marca en hosting gratuito
+https://actualizacion-datos-clientes.com/portal/ingreso,1,ejemplo construido: SIN pistas en el texto
+https://premios-clientes2026.com/reclamar/formulario,1,ejemplo construido: SIN pistas en el texto

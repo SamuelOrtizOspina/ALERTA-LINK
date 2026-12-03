@@ -35,7 +35,7 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./models:/app/models:ro
+      - ./backend/models:/app/models:ro
       - ./datasets/ingested:/app/datasets/ingested
     depends_on:
       postgres:

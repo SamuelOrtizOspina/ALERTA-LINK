@@ -87,7 +87,9 @@ TRUSTED_DOMAINS = [
     'apple.com', 'netflix.com', 'twitter.com', 'instagram.com', 'linkedin.com',
     'github.com', 'stackoverflow.com', 'wikipedia.org', 'reddit.com',
     'bancolombia.com', 'davivienda.com', 'bbva.com.co', 'grupobancolombia.com',
-    'nequi.com.co', 'daviplata.com', 'pse.com.co', 'dian.gov.co', 'gov.co'
+    'nequi.com.co', 'daviplata.com', 'pse.com.co', 'dian.gov.co', 'gov.co',
+    # Inicio de sesion real de Microsoft 365 y de otras marcas en dominio propio
+    'microsoftonline.com', 'office.com', 'live.com', 'paypal.com',
 ]
 
 

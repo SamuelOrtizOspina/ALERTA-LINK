@@ -189,3 +189,6 @@ datasets/ingested/*.jsonl
 # Exportaciones de retroalimentacion pendientes de revision manual.
 # Se regeneran con scripts/export_feedback_to_dataset.py
 datasets/feedback/
+
+# Descargas de fuentes publicas (se regeneran con scripts/build_dataset.py)
+datasets/raw/

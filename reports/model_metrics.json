@@ -1,0 +1,468 @@
+{
+  "modelo": "GradientBoosting",
+  "sklearn": "1.9.0",
+  "features": [
+    "url_length",
+    "domain_length",
+    "path_length",
+    "num_digits",
+    "num_hyphens",
+    "num_dots",
+    "num_subdomains",
+    "entropy",
+    "has_https",
+    "has_port",
+    "has_at_symbol",
+    "contains_ip",
+    "has_punycode",
+    "shortener_detected",
+    "paste_service_detected",
+    "has_suspicious_words",
+    "tld_risk",
+    "excessive_subdomains",
+    "digit_ratio",
+    "num_params",
+    "special_chars",
+    "brand_impersonation"
+  ],
+  "comparacion": {
+    "LogisticRegression": {
+      "cv_accuracy_media": 0.8258056111051293,
+      "cv_accuracy_desv": 0.004114018895522557,
+      "val_f1": 0.825280686262142
+    },
+    "RandomForest": {
+      "cv_accuracy_media": 0.8826595864045308,
+      "cv_accuracy_desv": 0.006519524896388898,
+      "val_f1": 0.877568813052684
+    },
+    "GradientBoosting": {
+      "cv_accuracy_media": 0.8868340105561032,
+      "cv_accuracy_desv": 0.0034060126142811636,
+      "val_f1": 0.8809346259010689
+    }
+  },
+  "train": {
+    "n": 23956,
+    "accuracy": 0.8970195358156621,
+    "precision": 0.888226649248857,
+    "recall": 0.9083242882190866,
+    "f1": 0.8981630546955625,
+    "roc_auc": 0.9557690724569113,
+    "tn": 10610,
+    "fp": 1369,
+    "fn": 1098,
+    "tp": 10879
+  },
+  "val": {
+    "n": 7986,
+    "accuracy": 0.8800400701227148,
+    "precision": 0.8744140143103873,
+    "recall": 0.8875532181317305,
+    "f1": 0.8809346259010689,
+    "roc_auc": 0.9419595361253593,
+    "tn": 3484,
+    "fp": 509,
+    "fn": 449,
+    "tp": 3544
+  },
+  "test": {
+    "n": 7986,
+    "accuracy": 0.886175807663411,
+    "precision": 0.8826302729528536,
+    "recall": 0.890808915602304,
+    "f1": 0.8867007353857659,
+    "roc_auc": 0.9435947543813996,
+    "tn": 3520,
+    "fp": 473,
+    "fn": 436,
+    "tp": 3557
+  },
+  "test_por_estrato": {
+    "legitima | phiusiil_legit | portada (sin ruta)": {
+      "n": 1975,
+      "acierto": 0.8136708860759494
+    },
+    "legitima | wikipedia_extlinks | con ruta": {
+      "n": 2018,
+      "acierto": 0.9479682854311199
+    },
+    "maliciosa | phiusiil_phish | con ruta": {
+      "n": 907,
+      "acierto": 0.772877618522602
+    },
+    "maliciosa | phiusiil_phish | portada (sin ruta)": {
+      "n": 3086,
+      "acierto": 0.9254698639014906
+    }
+  },
+  "externos": {
+    "phish_phishingdb.csv": {
+      "n": 1641,
+      "acierto": 0.7538086532602072,
+      "que_mide": "phishing detectado (recall)"
+    },
+    "legit_iscx.csv": {
+      "n": 2057,
+      "acierto": 0.8979095770539621,
+      "que_mide": "legitimas aceptadas (1 - falsos positivos)"
+    }
+  },
+  "lista_fija": {
+    "legitimas_bien": 24,
+    "legitimas": 30,
+    "maliciosas_bien": 12,
+    "maliciosas": 13,
+    "detalle": [
+      {
+        "url": "https://www.bancolombia.com",
+        "label": 0,
+        "prob": 0.099,
+        "ok": true
+      },
+      {
+        "url": "https://www.bancolombia.com/personas",
+        "label": 0,
+        "prob": 0.4793,
+        "ok": true
+      },
+      {
+        "url": "https://www.davivienda.com",
+        "label": 0,
+        "prob": 0.099,
+        "ok": true
+      },
+      {
+        "url": "https://www.nequi.com.co",
+        "label": 0,
+        "prob": 0.064,
+        "ok": true
+      },
+      {
+        "url": "https://www.dian.gov.co",
+        "label": 0,
+        "prob": 0.0506,
+        "ok": true
+      },
+      {
+        "url": "https://www.registraduria.gov.co",
+        "label": 0,
+        "prob": 0.1438,
+        "ok": true
+      },
+      {
+        "url": "https://www.banrep.gov.co",
+        "label": 0,
+        "prob": 0.0672,
+        "ok": true
+      },
+      {
+        "url": "https://www.mineducacion.gov.co",
+        "label": 0,
+        "prob": 0.1363,
+        "ok": true
+      },
+      {
+        "url": "https://www.unal.edu.co",
+        "label": 0,
+        "prob": 0.0506,
+        "ok": true
+      },
+      {
+        "url": "http://www.unal.edu.co",
+        "label": 0,
+        "prob": 0.7335,
+        "ok": false
+      },
+      {
+        "url": "https://www.sena.edu.co",
+        "label": 0,
+        "prob": 0.0506,
+        "ok": true
+      },
+      {
+        "url": "https://www.eltiempo.com",
+        "label": 0,
+        "prob": 0.1082,
+        "ok": true
+      },
+      {
+        "url": "https://www.eltiempo.com/colombia/bogota",
+        "label": 0,
+        "prob": 0.2092,
+        "ok": true
+      },
+      {
+        "url": "https://www.bbc.com/mundo",
+        "label": 0,
+        "prob": 0.3513,
+        "ok": true
+      },
+      {
+        "url": "https://www.google.com",
+        "label": 0,
+        "prob": 0.0693,
+        "ok": true
+      },
+      {
+        "url": "https://www.google.com/search?q=clima+bogota",
+        "label": 0,
+        "prob": 0.1243,
+        "ok": true
+      },
+      {
+        "url": "https://mail.google.com/mail/u/0",
+        "label": 0,
+        "prob": 0.525,
+        "ok": false
+      },
+      {
+        "url": "https://accounts.google.com/signin",
+        "label": 0,
+        "prob": 0.8851,
+        "ok": false
+      },
+      {
+        "url": "https://login.microsoftonline.com",
+        "label": 0,
+        "prob": 0.5352,
+        "ok": false
+      },
+      {
+        "url": "https://www.paypal.com/co/signin",
+        "label": 0,
+        "prob": 0.7795,
+        "ok": false
+      },
+      {
+        "url": "https://www.netflix.com/co/login",
+        "label": 0,
+        "prob": 0.8184,
+        "ok": false
+      },
+      {
+        "url": "https://www.microsoft.com/es-co/windows",
+        "label": 0,
+        "prob": 0.3959,
+        "ok": true
+      },
+      {
+        "url": "https://www.amazon.com/dp/B08N5WRWNW",
+        "label": 0,
+        "prob": 0.2705,
+        "ok": true
+      },
+      {
+        "url": "https://www.mercadolibre.com.co",
+        "label": 0,
+        "prob": 0.1363,
+        "ok": true
+      },
+      {
+        "url": "https://github.com/scikit-learn/scikit-learn",
+        "label": 0,
+        "prob": 0.2891,
+        "ok": true
+      },
+      {
+        "url": "https://docs.python.org/3/library/urllib.parse.html",
+        "label": 0,
+        "prob": 0.1607,
+        "ok": true
+      },
+      {
+        "url": "https://es.wikipedia.org/wiki/Phishing",
+        "label": 0,
+        "prob": 0.3496,
+        "ok": true
+      },
+      {
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "label": 0,
+        "prob": 0.1606,
+        "ok": true
+      },
+      {
+        "url": "https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster",
+        "label": 0,
+        "prob": 0.0214,
+        "ok": true
+      },
+      {
+        "url": "https://www.who.int/es/news-room/fact-sheets",
+        "label": 0,
+        "prob": 0.0738,
+        "ok": true
+      },
+      {
+        "url": "http://bancolombia-seguridad-verificar.xyz/login",
+        "label": 1,
+        "prob": 0.9967,
+        "ok": true
+      },
+      {
+        "url": "https://bancolombia.com.verificacion-cuenta.top/personas/ingresar",
+        "label": 1,
+        "prob": 0.9514,
+        "ok": true
+      },
+      {
+        "url": "https://secure-paypal-account-update.com/verify/login.php?id=83472",
+        "label": 1,
+        "prob": 0.9822,
+        "ok": true
+      },
+      {
+        "url": "http://185.220.101.47/bancolombia/login.php",
+        "label": 1,
+        "prob": 0.9906,
+        "ok": true
+      },
+      {
+        "url": "http://nequi-premios.tk/reclamar",
+        "label": 1,
+        "prob": 0.9781,
+        "ok": true
+      },
+      {
+        "url": "https://davivienda-actualizacion-datos.web.app",
+        "label": 1,
+        "prob": 0.944,
+        "ok": true
+      },
+      {
+        "url": "https://netflix-pago-rechazado.firebaseapp.com/login",
+        "label": 1,
+        "prob": 0.986,
+        "ok": true
+      },
+      {
+        "url": "https://www.paypa1-security.com/signin",
+        "label": 1,
+        "prob": 0.9814,
+        "ok": true
+      },
+      {
+        "url": "https://appleid.apple.com.verify-account-locked.info/login",
+        "label": 1,
+        "prob": 0.995,
+        "ok": true
+      },
+      {
+        "url": "https://dian-devolucion-impuestos.online/formulario",
+        "label": 1,
+        "prob": 0.9745,
+        "ok": true
+      },
+      {
+        "url": "https://microsoft-365-login.weebly.com",
+        "label": 1,
+        "prob": 0.9864,
+        "ok": true
+      },
+      {
+        "url": "https://actualizacion-datos-clientes.com/portal/ingreso",
+        "label": 1,
+        "prob": 0.8262,
+        "ok": true
+      },
+      {
+        "url": "https://premios-clientes2026.com/reclamar/formulario",
+        "label": 1,
+        "prob": 0.4559,
+        "ok": false
+      }
+    ]
+  },
+  "importancia_permutacion_test": [
+    {
+      "feature": "path_length",
+      "caida_accuracy": 0.19065865264212373
+    },
+    {
+      "feature": "has_https",
+      "caida_accuracy": 0.14585524668169297
+    },
+    {
+      "feature": "domain_length",
+      "caida_accuracy": 0.05522163786626599
+    },
+    {
+      "feature": "digit_ratio",
+      "caida_accuracy": 0.049161031805659894
+    },
+    {
+      "feature": "num_subdomains",
+      "caida_accuracy": 0.018682694715752568
+    },
+    {
+      "feature": "tld_risk",
+      "caida_accuracy": 0.01763085399449036
+    },
+    {
+      "feature": "num_hyphens",
+      "caida_accuracy": 0.01720510894064615
+    },
+    {
+      "feature": "entropy",
+      "caida_accuracy": 0.012246431254695734
+    },
+    {
+      "feature": "has_suspicious_words",
+      "caida_accuracy": 0.011219634360130227
+    },
+    {
+      "feature": "url_length",
+      "caida_accuracy": 0.006962183821687962
+    },
+    {
+      "feature": "num_dots",
+      "caida_accuracy": 0.00608564988730278
+    },
+    {
+      "feature": "num_digits",
+      "caida_accuracy": 0.006060606060606077
+    },
+    {
+      "feature": "special_chars",
+      "caida_accuracy": 0.004382669671925865
+    },
+    {
+      "feature": "has_at_symbol",
+      "caida_accuracy": 0.0027798647633358485
+    },
+    {
+      "feature": "brand_impersonation",
+      "caida_accuracy": 0.001677936388680168
+    },
+    {
+      "feature": "num_params",
+      "caida_accuracy": 0.0014024542950162866
+    },
+    {
+      "feature": "contains_ip",
+      "caida_accuracy": 0.0005008765339343801
+    },
+    {
+      "feature": "shortener_detected",
+      "caida_accuracy": 0.0001252191334836228
+    },
+    {
+      "feature": "has_port",
+      "caida_accuracy": 0.0
+    },
+    {
+      "feature": "has_punycode",
+      "caida_accuracy": 0.0
+    },
+    {
+      "feature": "paste_service_detected",
+      "caida_accuracy": 0.0
+    },
+    {
+      "feature": "excessive_subdomains",
+      "caida_accuracy": -2.5043826696702353e-05
+    }
+  ],
+  "sha256_modelo": "474357544284cd74a73bc6982b393d1ef792118489b26ce27fe3e7ba0d809ff5"
+}

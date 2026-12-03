@@ -17,15 +17,14 @@ Metodologia:
    senales se activaron. Las activaciones no dependen de los pesos, asi
    que una sola pasada basta.
 3. Busca con evolucion diferencial (SciPy) los pesos locales que maximizan
-   F1, con el umbral de produccion: maliciosa si score > 30 (MEDIUM/HIGH).
-4. Guarda los pesos en models/ y en backend/models/ (la ruta que el motor
-   lee realmente).
+   la deteccion (recall) sin superar FPR_MAX de falsos positivos, con el
+   umbral de produccion: maliciosa si score > 30 (MEDIUM/HIGH).
+4. Guarda los pesos en backend/models/ (la ruta que el motor lee).
 
 Uso:
     python scripts/calibrate_heuristic_weights.py
 
 Salida:
-    models/heuristic_weights.json
     backend/models/heuristic_weights.json
 """
 
@@ -49,8 +48,8 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger(__name__)
 
 SPLITS_DIR = BASE_DIR / "datasets" / "splits"
+# Unica ruta que lee el motor
 DESTINOS = [
-    BASE_DIR / "models" / "heuristic_weights.json",
     BASE_DIR / "backend" / "models" / "heuristic_weights.json",
 ]
 
@@ -68,6 +67,14 @@ SENALES_LOCALES = [
     'HIGH_DIGIT_RATIO', 'HIGH_ENTROPY', 'AT_SYMBOL', 'DOMAIN_NOT_IN_TRANCO',
     'TRUSTED_DOMAIN',
 ]
+
+# Tope de falsos positivos. El optimizador busca la maxima deteccion (recall)
+# sin que la proporcion de legitimas marcadas como MEDIUM/HIGH pase de aqui.
+# Optimizar solo F1 subia senales como NO_HTTPS por encima del umbral y dejaba
+# en MEDIUM a cualquier sitio http: 31% de falsos positivos.
+# Se probo 5%, 10%, 15% y 20%: de 5% en adelante la deteccion apenas sube
+# (48,5% -> 49,4%), asi que se queda el tope mas estricto.
+FPR_MAX = 0.05
 
 # Limites por senal, con criterio experto:
 # - TRUSTED_DOMAIN debe ser siempre bonificacion.
@@ -191,7 +198,11 @@ def main() -> None:
     limites = [limites_para(s) for s in SENALES_LOCALES]
 
     def objetivo(w: np.ndarray) -> float:
-        return -metricas(puntuar(A, sw, w, idx_sw), labels)["f1"]
+        m = metricas(puntuar(A, sw, w, idx_sw), labels)
+        fpr = m["fp"] / max(1, m["fp"] + m["tn"])
+        if fpr > FPR_MAX:
+            return 1.0 + fpr          # inadmisible: cuanto mas se pasa, peor
+        return -m["recall"]
 
     resultado = differential_evolution(
         objetivo, bounds=limites, maxiter=200, popsize=24,
@@ -224,6 +235,7 @@ def main() -> None:
         "engine": "app.services.heuristic_predictor (motor real)",
         "dataset_size": len(urls),
         "threshold": UMBRAL,
+        "objective": f"max recall con falsos positivos <= {FPR_MAX:.0%}",
         "metrics": {m: calibrado[m] for m in ("accuracy", "precision", "recall", "f1")},
         "weights": pesos_finales,
     }

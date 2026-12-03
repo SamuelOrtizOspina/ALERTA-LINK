@@ -25,7 +25,7 @@ mezcla automaticamente con datasets/splits/. El flujo previsto es:
   1. python scripts/export_feedback_to_dataset.py
   2. revisar a mano datasets/feedback/pendiente_revision.csv
   3. mover las filas validadas al dataset maestro
-  4. python scripts/rebuild_splits.py && python scripts/train_model_v3.py
+  4. python scripts/build_dataset.py && python scripts/train_model.py
 
 Funciona con PostgreSQL y, si no hay base de datos configurada, con el
 respaldo JSONL que usa el backend.
