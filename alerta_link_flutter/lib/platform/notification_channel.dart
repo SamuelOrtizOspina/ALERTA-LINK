@@ -56,6 +56,8 @@ class NotificationChannel {
     } on PlatformException catch (e) {
       debugPrint('Error blocking notification: ${e.message}');
       return false;
+    } on MissingPluginException {
+      return false;
     }
   }
 
@@ -69,6 +71,8 @@ class NotificationChannel {
     } on PlatformException catch (e) {
       debugPrint('Error allowing notification: ${e.message}');
       return false;
+    } on MissingPluginException {
+      return false;
     }
   }
 
@@ -79,6 +83,9 @@ class NotificationChannel {
       return result == true;
     } on PlatformException {
       return false;
+    } on MissingPluginException {
+      // Sin lado nativo (pruebas, escritorio o web): no hay permiso que leer.
+      return false;
     }
   }
 
@@ -88,6 +95,8 @@ class NotificationChannel {
       await _channel.invokeMethod('open_settings');
     } on PlatformException catch (e) {
       debugPrint('Error opening settings: ${e.message}');
+    } on MissingPluginException {
+      debugPrint('Error opening settings: sin lado nativo');
     }
   }
 

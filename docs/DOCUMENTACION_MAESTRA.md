@@ -12,6 +12,13 @@
 **Version:** 1.2.0
 **Ultima actualizacion:** 2026-01-19 (Añadido WHOIS y Crawler Headless)
 
+> **Cifras desactualizadas.** Las metricas de este documento (98.75% del modelo ML,
+> 75.88% del heuristico, dataset de 6,000 URLs, 24 features) son del modelo anterior,
+> que tenia fuga de datos y etiquetas cruzadas. Las cifras vigentes, medidas sobre
+> 7.986 URLs de dominios que el modelo no vio, son 88.6% de accuracy del modelo ML
+> (22 features) y 71.2% del heuristico sin APIs externas. Ver **[MODELO_ML.md](MODELO_ML.md)**,
+> **[ESTADO_PROYECTO.md](ESTADO_PROYECTO.md)** y el README.
+
 ---
 
 # TABLA DE CONTENIDOS

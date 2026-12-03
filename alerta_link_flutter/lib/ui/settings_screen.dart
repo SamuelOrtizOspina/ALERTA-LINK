@@ -48,7 +48,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await UrlAnalyzer.setModel(model);
       if (!mounted) return;
       setState(() => _currentModel = model);
-      final modelName = model == 'ml' ? 'Machine Learning' : 'Heuristico';
+      final modelName = model == 'ml' ? 'Aprendizaje automatico' : 'Heuristico';
       _showSnackBar('Los proximos analisis usaran el motor $modelName');
     } catch (e) {
       if (!mounted) return;
@@ -57,9 +57,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _showSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -96,15 +96,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'heuristic',
               'Heuristico',
               'Reglas calibradas con consulta a APIs externas. '
-                  '75.88% de acierto en la evaluacion.',
+                  '71,2 % de acierto sin las APIs; da menos falsas alarmas.',
             ),
             const SizedBox(height: AlertaSpace.sm),
             _buildModelOption(
               p,
               'ml',
-              'Machine Learning',
-              'GradientBoosting con consulta a APIs externas. '
-                  '98.75% de acierto en la evaluacion.',
+              'Aprendizaje automatico',
+              'Gradient Boosting entrenado con 22 rasgos del enlace. '
+                  '88,6 % de acierto con dominios que no vio al entrenar.',
             ),
 
             if (_serverSettings != null) ...<Widget>[
@@ -336,10 +336,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: AlertaSpace.md),
         Text(
           'ALERTA-LINK',
-          style: AlertaType.section.copyWith(
-            color: p.text,
-            letterSpacing: 0.5,
-          ),
+          style: AlertaType.section.copyWith(color: p.text, letterSpacing: 0.5),
         ),
         const SizedBox(height: 2),
         Text(

@@ -154,9 +154,13 @@ class _SmsProtectionScreenState extends State<SmsProtectionScreen> {
             children: <Widget>[
               StatusLed(tone, on: activa),
               const SizedBox(width: AlertaSpace.md),
-              Text(
-                activa ? 'Proteccion activa' : 'Proteccion inactiva',
-                style: AlertaType.display.copyWith(fontSize: 20, color: tone),
+              // Expanded: con texto grande el titulo baja de linea en vez
+              // de salirse de la pantalla.
+              Expanded(
+                child: Text(
+                  activa ? 'Proteccion activa' : 'Proteccion inactiva',
+                  style: AlertaType.display.copyWith(fontSize: 20, color: tone),
+                ),
               ),
             ],
           ),
@@ -164,9 +168,9 @@ class _SmsProtectionScreenState extends State<SmsProtectionScreen> {
           Text(
             activa
                 ? 'Los enlaces que lleguen por SMS se analizan en cuanto '
-                    'llega el mensaje.'
+                      'llega el mensaje.'
                 : 'Concede los permisos de abajo para que los enlaces de tus '
-                    'SMS se analicen solos.',
+                      'SMS se analicen solos.',
             style: AlertaType.body.copyWith(color: p.text),
           ),
         ],

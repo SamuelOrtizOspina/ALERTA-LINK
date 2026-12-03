@@ -63,7 +63,7 @@ class UrlAnalysis {
   String get modelDisplayName {
     switch (modelUsed) {
       case 'ml':
-        return 'Machine Learning';
+        return 'Aprendizaje automatico';
       case 'heuristic':
         return 'Heuristico';
       default:

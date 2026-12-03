@@ -340,11 +340,7 @@ class _RiskAxisPainter extends CustomPainter {
 /// revision), columna de pesos separada por regla y linea base. Asi la unica
 /// caja cerrada de la pantalla sigue siendo el veredicto.
 class EvidenceRow extends StatelessWidget {
-  const EvidenceRow({
-    super.key,
-    required this.signal,
-    required this.maxWeight,
-  });
+  const EvidenceRow({super.key, required this.signal, required this.maxWeight});
 
   final Signal signal;
   final int maxWeight;
@@ -509,8 +505,9 @@ class EvidenceTable extends StatelessWidget {
     final List<Signal> confianza =
         signals.where((Signal s) => s.weight < 0).toList()
           ..sort((Signal a, Signal b) => a.weight.compareTo(b.weight));
-    final List<Signal> contexto =
-        signals.where((Signal s) => s.weight == 0).toList();
+    final List<Signal> contexto = signals
+        .where((Signal s) => s.weight == 0)
+        .toList();
 
     int maxWeight = 0;
     for (final Signal s in signals) {
@@ -598,7 +595,12 @@ class AnalysisListRow extends StatelessWidget {
                 children: <Widget>[
                   MonoUrl(analysis.url, size: 12.5, maxLines: 1),
                   const SizedBox(height: 3),
-                  Row(
+                  // Wrap y no Row: en un telefono estrecho o con texto grande
+                  // la hora baja a otra linea en vez de desbordarse.
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: AlertaSpace.sm,
+                    runSpacing: 2,
                     children: <Widget>[
                       Text(
                         analysis.riskLevel == RiskLevel.safe
@@ -606,7 +608,6 @@ class AnalysisListRow extends StatelessWidget {
                             : 'Riesgo ${analysis.riskLevel.displayName.toLowerCase()}',
                         style: AlertaType.label.copyWith(color: tone),
                       ),
-                      const Spacer(),
                       Text(
                         formatearTiempoRelativo(analysis.analyzedAt),
                         style: AlertaType.label.copyWith(

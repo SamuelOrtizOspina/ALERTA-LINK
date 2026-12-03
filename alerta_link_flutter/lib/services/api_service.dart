@@ -48,6 +48,51 @@ class ApiService {
     _customBaseUrl = '';
   }
 
+  /// Cliente HTTP de todas las llamadas. Las pruebas ponen aqui un MockClient
+  /// de package:http/testing.dart; en la app queda en null y se usa el
+  /// cliente por defecto del paquete http.
+  @visibleForTesting
+  static http.Client? httpClient;
+
+  /// Tiempo de espera de las llamadas que pueden despertar al servidor: el
+  /// plan gratuito de Render se duerme y tarda en responder la primera vez.
+  static const Duration _esperaLarga = Duration(seconds: 40);
+
+  static const Map<String, String> _cabecerasJson = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'ALERTA-LINK-App',
+  };
+
+  static Future<http.Response> _post(
+    String ruta,
+    Object cuerpo, {
+    Duration espera = _esperaLarga,
+  }) {
+    final Uri uri = Uri.parse('$baseUrl$ruta');
+    final String body = jsonEncode(cuerpo);
+    final http.Client? cliente = httpClient;
+    return (cliente != null
+            ? cliente.post(uri, headers: _cabecerasJson, body: body)
+            : http.post(uri, headers: _cabecerasJson, body: body))
+        .timeout(espera);
+  }
+
+  static Future<http.Response> _get(String ruta, {required Duration espera}) {
+    final Uri uri = Uri.parse('$baseUrl$ruta');
+    const Map<String, String> headers = {'X-Requested-With': 'ALERTA-LINK-App'};
+    final http.Client? cliente = httpClient;
+    return (cliente != null
+            ? cliente.get(uri, headers: headers)
+            : http.get(uri, headers: headers))
+        .timeout(espera);
+  }
+
+  /// Cuerpo de la respuesta leido como UTF-8. El backend responde
+  /// application/json sin charset y el paquete http lo leeria como latin-1:
+  /// las tildes y las enes de los mensajes saldrian rotas.
+  static String _texto(http.Response response) =>
+      utf8.decode(response.bodyBytes, allowMalformed: true);
+
   /// Analiza una URL y retorna el resultado
   static Future<UrlAnalysis> analyzeUrl(
     String url, {
@@ -55,23 +100,14 @@ class ApiService {
     String model = 'ml',
   }) async {
     try {
-      final response = await http
-          .post(
-            Uri.parse('$baseUrl/analyze'),
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Requested-With': 'ALERTA-LINK-App',
-            },
-            body: jsonEncode({
-              'url': url,
-              'mode': mode,
-              'model': model,
-            }),
-          )
-          .timeout(const Duration(seconds: 15)); // Reducido de 30s
+      final response = await _post('/analyze', {
+        'url': url,
+        'mode': mode,
+        'model': model,
+      });
 
       if (response.statusCode == 200) {
-        final json = jsonDecode(response.body);
+        final json = jsonDecode(_texto(response));
         return UrlAnalysis.fromJson(json);
       } else {
         throw ApiException(
@@ -79,6 +115,8 @@ class ApiService {
           response.statusCode,
         );
       }
+    } on TimeoutException {
+      throw ApiException('El servidor tardo demasiado en responder.', 0);
     } on http.ClientException catch (e) {
       throw ApiException('Error de conexion: ${e.message}', 0);
     } catch (e) {
@@ -87,35 +125,17 @@ class ApiService {
     }
   }
 
-  /// Cliente HTTP para explain(). Las pruebas ponen aqui un MockClient de
-  /// package:http/testing.dart; en la app queda en null y se usa el cliente
-  /// por defecto del paquete http.
-  @visibleForTesting
-  static http.Client? httpClient;
-
   /// Pide al backend por que el modelo estimo lo que estimo (POST /explain).
   ///
   /// Lanza [ApiException] con un mensaje listo para mostrar si algo falla.
   /// El tiempo de espera es mas largo que el de analyzeUrl porque el servidor
   /// gratuito de Render se duerme y tarda en despertar.
   static Future<Explicacion> explain(String url) async {
-    final Uri uri = Uri.parse('$baseUrl/explain');
-    const Map<String, String> headers = {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'ALERTA-LINK-App',
-    };
-    final String body = jsonEncode({'url': url});
-    final http.Client? cliente = httpClient;
-
     try {
-      final http.Response response = await (cliente != null
-              ? cliente.post(uri, headers: headers, body: body)
-              : http.post(uri, headers: headers, body: body))
-          .timeout(const Duration(seconds: 40));
+      final http.Response response = await _post('/explain', {'url': url});
 
-      // Se decodifica como UTF-8 aunque el servidor no declare el charset:
-      // los nombres de las caracteristicas llevan tildes.
-      final String texto = utf8.decode(response.bodyBytes, allowMalformed: true);
+      // Los nombres de las caracteristicas llevan tildes: ver _texto.
+      final String texto = _texto(response);
 
       if (response.statusCode == 200) {
         final Object? json = jsonDecode(texto);
@@ -186,15 +206,11 @@ class ApiService {
     }
   }
 
-  /// Verifica si el servidor esta disponible
+  /// Verifica si el servidor esta disponible. Usa la espera larga porque el
+  /// servidor de Render puede estar en reposo y tardar en despertar.
   static Future<bool> checkHealth() async {
     try {
-      final response = await http
-          .get(
-            Uri.parse('$baseUrl/health'),
-            headers: {'X-Requested-With': 'ALERTA-LINK-App'},
-          )
-          .timeout(const Duration(seconds: 5));
+      final response = await _get('/health', espera: _esperaLarga);
       return response.statusCode == 200;
     } catch (e) {
       return false;
@@ -204,42 +220,18 @@ class ApiService {
   /// Obtiene la configuracion actual del servidor
   static Future<Map<String, dynamic>> getSettings() async {
     try {
-      final response = await http
-          .get(
-            Uri.parse('$baseUrl/settings'),
-            headers: {'X-Requested-With': 'ALERTA-LINK-App'},
-          )
-          .timeout(const Duration(seconds: 10));
-
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      }
-      throw ApiException('Error obteniendo settings', response.statusCode);
-    } catch (e) {
-      if (e is ApiException) rethrow;
-      throw ApiException('Error de conexion', 0);
-    }
-  }
-
-  /// Cambia el modo de conexion
-  static Future<Map<String, dynamic>> setMode(String mode) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/settings/mode'),
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'ALERTA-LINK-App',
-        },
-        body: jsonEncode({
-          'mode': mode,
-          'sync_on_connect': true,
-        }),
+      final response = await _get(
+        '/settings',
+        espera: const Duration(seconds: 10),
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        return jsonDecode(_texto(response));
       }
-      throw ApiException('Error cambiando modo', response.statusCode);
+      throw ApiException(
+        'No se pudo leer la configuracion del servidor',
+        response.statusCode,
+      );
     } catch (e) {
       if (e is ApiException) rethrow;
       throw ApiException('Error de conexion', 0);
@@ -254,32 +246,16 @@ class ApiService {
     String? contact,
   }) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/report'),
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'ALERTA-LINK-App',
-        },
-        body: jsonEncode({
-          'url': url,
-          'label': label,
-          'comment': comment,
-          'contact': contact,
-        }),
-      );
+      final response = await _post('/report', {
+        'url': url,
+        'label': label,
+        'comment': comment,
+        'contact': contact,
+      });
       return response.statusCode == 200;
     } catch (e) {
       return false;
     }
-  }
-
-  /// Obtiene informacion del ambiente actual
-  static Map<String, dynamic> getEnvironmentInfo() {
-    return {
-      'baseUrl': baseUrl,
-      'isProduction': ApiConfig.isProduction,
-      'isCustomUrl': _customBaseUrl.isNotEmpty,
-    };
   }
 }
 
