@@ -1,0 +1,101 @@
+{
+  "https://mi-banco-verificar.online": {
+    "prob": 84.4,
+    "aportes": [
+      {
+        "feature": "tld_risk",
+        "valor": 1.0,
+        "habitual": 0.0,
+        "aporte_pp": 35.1
+      },
+      {
+        "feature": "num_hyphens",
+        "valor": 2.0,
+        "habitual": 0.0,
+        "aporte_pp": 30.5
+      },
+      {
+        "feature": "num_dots",
+        "valor": 1.0,
+        "habitual": 2.0,
+        "aporte_pp": -6.6
+      },
+      {
+        "feature": "domain_length",
+        "valor": 25.0,
+        "habitual": 19.0,
+        "aporte_pp": -2.3
+      },
+      {
+        "feature": "num_subdomains",
+        "valor": 0.0,
+        "habitual": 1.0,
+        "aporte_pp": -1.8
+      }
+    ]
+  },
+  "https://github.com": {
+    "prob": 9.6,
+    "aportes": [
+      {
+        "feature": "num_dots",
+        "valor": 1.0,
+        "habitual": 2.0,
+        "aporte_pp": -11.5
+      },
+      {
+        "feature": "num_subdomains",
+        "valor": 0.0,
+        "habitual": 1.0,
+        "aporte_pp": 5.0
+      },
+      {
+        "feature": "url_length",
+        "valor": 18.0,
+        "habitual": 33.0,
+        "aporte_pp": 1.0
+      }
+    ]
+  },
+  "https://bancolombia.com.verificacion-cuenta.top/personas/ingresar": {
+    "prob": 95.1,
+    "aportes": [
+      {
+        "feature": "domain_length",
+        "valor": 39.0,
+        "habitual": 19.0,
+        "aporte_pp": 39.5
+      },
+      {
+        "feature": "tld_risk",
+        "valor": 1.0,
+        "habitual": 0.0,
+        "aporte_pp": 5.4
+      },
+      {
+        "feature": "path_length",
+        "valor": 18.0,
+        "habitual": 0.0,
+        "aporte_pp": -2.9
+      },
+      {
+        "feature": "num_dots",
+        "valor": 3.0,
+        "habitual": 2.0,
+        "aporte_pp": 2.4
+      },
+      {
+        "feature": "entropy",
+        "valor": 4.1860870986239735,
+        "habitual": 4.039148671903071,
+        "aporte_pp": 2.4
+      },
+      {
+        "feature": "num_hyphens",
+        "valor": 1.0,
+        "habitual": 0.0,
+        "aporte_pp": -1.2
+      }
+    ]
+  }
+}
