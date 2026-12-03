@@ -13,6 +13,10 @@ services:
       # La misma version con la que se probo el modelo (scikit-learn 1.9.0)
       - key: PYTHON_VERSION
         value: 3.12.10
+      # Navegadores que pueden llamar a la API: la app web servida en local
+      # (flutter build web + servidor en el puerto 8790). El APK no lo necesita.
+      - key: CORS_ORIGINS
+        value: http://127.0.0.1:8790,http://localhost:8790,http://localhost:8000
       # Privacidad: no guardar los analisis (politica de privacidad)
       - key: STORE_ANALYSES
         value: "false"
