@@ -55,6 +55,7 @@ SPLITS = RAIZ / "datasets" / "splits"
 EXTERNAL = RAIZ / "datasets" / "external"
 MODELO = RAIZ / "backend" / "models" / "step1_baseline.pkl"
 METRICAS = RAIZ / "reports" / "model_metrics.json"
+EXPLICACION = RAIZ / "backend" / "models" / "explicacion.json"
 SEMILLA = 42
 
 
@@ -189,6 +190,13 @@ def main() -> None:
                      "info": {"modelo": nombre, "sklearn": sklearn.__version__,
                               "test": resultado["test"]}}, f)
     resultado["sha256_modelo"] = hashlib.sha256(MODELO.read_bytes()).hexdigest()
+    # Lo que necesita la explicacion en el servidor (que no tiene los datos):
+    # el valor tipico de cada caracteristica y cuanto pesa cada una en general.
+    EXPLICACION.write_text(json.dumps({
+        "valores_tipicos": {f: float(train[f].median()) for f in feats},
+        "importancia": resultado["importancia_permutacion_test"],
+        "sha256_modelo": resultado["sha256_modelo"],
+    }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     METRICAS.parent.mkdir(parents=True, exist_ok=True)
     METRICAS.write_text(json.dumps(resultado, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 

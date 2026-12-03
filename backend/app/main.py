@@ -17,7 +17,7 @@ from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
-from app.api.routes import health, analyze, ingest, report, settings as settings_routes
+from app.api.routes import health, analyze, explain, ingest, report, settings as settings_routes
 from app.services.predictor import predictor
 
 # Configurar logging
@@ -96,6 +96,7 @@ app.add_middleware(
 # Registrar rutas
 app.include_router(health.router)
 app.include_router(analyze.router)
+app.include_router(explain.router)
 app.include_router(ingest.router)
 app.include_router(report.router)
 app.include_router(settings_routes.router)

@@ -329,3 +329,25 @@ Borrados el 14 de noviembre de 2026 (recuperables desde git):
 
 `build_clean_splits.py` (auditoria del dataset antiguo) se movio a
 `reports/auditoria_dataset/`, junto a los modulos de los que depende.
+
+## Ver por qué el modelo decidió algo
+
+Toda la explicabilidad está en un solo archivo, `backend/app/services/explicacion.py`, organizado en tres preguntas:
+
+| Pregunta | Dónde | Qué devuelve |
+|---|---|---|
+| ¿Qué mira el modelo? | `NOMBRES` | Las 22 características con su nombre en español |
+| ¿Qué pesa más en general? | `importancia_global()` | Cuánta exactitud se pierde al desordenar cada característica |
+| ¿Por qué dijo esto de esta URL? | `explicar(url, ...)` | Cuántos puntos de probabilidad sube o baja cada característica, comparada con su valor típico |
+
+El aporte de una característica se calcula con una pregunta concreta al modelo: "si esta URL tuviera el valor típico en esta característica, ¿cuánto cambiaría la probabilidad?". Por eso cada aporte se puede comprobar a mano (`backend/tests/test_explicacion.py` lo hace).
+
+**Desde la API:** `POST /explain` con `{"url": "..."}` devuelve la probabilidad, los aportes, una frase de resumen y la importancia global.
+
+**En imagen:**
+
+```powershell
+python scripts/explicar_url.py https://mi-banco-verificar.online
+```
+
+Genera en `reports/explicabilidad/` una imagen con cuatro paneles: por qué esta URL, cómo se forma la probabilidad árbol por árbol (el modelo son 100 árboles que se suman), las preguntas que el primer árbol le hace a la URL en unidades reales, y qué pesa más en general.

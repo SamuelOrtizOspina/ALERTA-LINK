@@ -1,0 +1,117 @@
+{
+  "valores_tipicos": {
+    "url_length": 33.0,
+    "domain_length": 19.0,
+    "path_length": 0.0,
+    "num_digits": 0.0,
+    "num_hyphens": 0.0,
+    "num_dots": 2.0,
+    "num_subdomains": 1.0,
+    "entropy": 4.039148671903071,
+    "has_https": 1.0,
+    "has_port": 0.0,
+    "has_at_symbol": 0.0,
+    "contains_ip": 0.0,
+    "has_punycode": 0.0,
+    "shortener_detected": 0.0,
+    "paste_service_detected": 0.0,
+    "has_suspicious_words": 0.0,
+    "tld_risk": 0.0,
+    "excessive_subdomains": 0.0,
+    "digit_ratio": 0.0,
+    "num_params": 0.0,
+    "special_chars": 0.0,
+    "brand_impersonation": 0.0
+  },
+  "importancia": [
+    {
+      "feature": "path_length",
+      "caida_accuracy": 0.19065865264212373
+    },
+    {
+      "feature": "has_https",
+      "caida_accuracy": 0.14585524668169297
+    },
+    {
+      "feature": "domain_length",
+      "caida_accuracy": 0.05522163786626599
+    },
+    {
+      "feature": "digit_ratio",
+      "caida_accuracy": 0.049161031805659894
+    },
+    {
+      "feature": "num_subdomains",
+      "caida_accuracy": 0.018682694715752568
+    },
+    {
+      "feature": "tld_risk",
+      "caida_accuracy": 0.01763085399449036
+    },
+    {
+      "feature": "num_hyphens",
+      "caida_accuracy": 0.01720510894064615
+    },
+    {
+      "feature": "entropy",
+      "caida_accuracy": 0.012246431254695734
+    },
+    {
+      "feature": "has_suspicious_words",
+      "caida_accuracy": 0.011219634360130227
+    },
+    {
+      "feature": "url_length",
+      "caida_accuracy": 0.006962183821687962
+    },
+    {
+      "feature": "num_dots",
+      "caida_accuracy": 0.00608564988730278
+    },
+    {
+      "feature": "num_digits",
+      "caida_accuracy": 0.006060606060606077
+    },
+    {
+      "feature": "special_chars",
+      "caida_accuracy": 0.004382669671925865
+    },
+    {
+      "feature": "has_at_symbol",
+      "caida_accuracy": 0.0027798647633358485
+    },
+    {
+      "feature": "brand_impersonation",
+      "caida_accuracy": 0.001677936388680168
+    },
+    {
+      "feature": "num_params",
+      "caida_accuracy": 0.0014024542950162866
+    },
+    {
+      "feature": "contains_ip",
+      "caida_accuracy": 0.0005008765339343801
+    },
+    {
+      "feature": "shortener_detected",
+      "caida_accuracy": 0.0001252191334836228
+    },
+    {
+      "feature": "has_port",
+      "caida_accuracy": 0.0
+    },
+    {
+      "feature": "has_punycode",
+      "caida_accuracy": 0.0
+    },
+    {
+      "feature": "paste_service_detected",
+      "caida_accuracy": 0.0
+    },
+    {
+      "feature": "excessive_subdomains",
+      "caida_accuracy": -2.5043826696702353e-05
+    }
+  ],
+  "sha256_modelo": "474357544284cd74a73bc6982b393d1ef792118489b26ce27fe3e7ba0d809ff5"
+}
