@@ -104,6 +104,19 @@ class AnalysisResult(Base):
         return hashlib.sha256(url.encode('utf-8')).hexdigest()
 
     @staticmethod
+    def solo_origen(url: Optional[str]) -> Optional[str]:
+        """Reduce una URL a esquema + dominio (+ puerto). Descarta ruta, parametros y fragmento."""
+        if not url:
+            return url
+        from urllib.parse import urlsplit
+        partes = urlsplit(url.strip())
+        if not partes.netloc:
+            return None
+        host = partes.hostname or ""
+        puerto = f":{partes.port}" if partes.port else ""
+        return f"{(partes.scheme or 'http').lower()}://{host.lower()}{puerto}"
+
+    @staticmethod
     def normalize_url(url: str) -> str:
         """Normaliza una URL."""
         normalized = url.lower().strip()
@@ -153,7 +166,8 @@ class AnalysisResult(Base):
         """
         normalized = cls.normalize_url(url)
         return cls(
-            url_normalized=normalized,
+            # Privacidad: solo el origen; la URL completa solo como huella SHA-256
+            url_normalized=cls.solo_origen(normalized) or "",
             url_hash=cls.hash_url(normalized),
             score=score,
             risk_level=risk_level,
@@ -171,8 +185,8 @@ class AnalysisResult(Base):
             recommendations=recommendations,
             crawl_enabled=bool(crawl and crawl.get("enabled")),
             crawl_status=(crawl or {}).get("status", "SKIPPED"),
-            crawl_final_url=(crawl or {}).get("final_url"),
-            crawl_redirect_chain=(crawl or {}).get("redirect_chain"),
+            crawl_final_url=cls.solo_origen((crawl or {}).get("final_url")),
+            crawl_redirect_chain=[cls.solo_origen(u) for u in ((crawl or {}).get("redirect_chain") or [])],
             crawl_html_fingerprint=(crawl or {}).get("html_fingerprint"),
             crawl_evidence=(crawl or {}).get("evidence"),
         )

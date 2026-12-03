@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     # API
     API_PREFIX: str = "/api/v1"
 
+    # Privacidad: por defecto NO se guarda ningun analisis (politica de privacidad,
+    # "URL analizada: no se guarda por defecto"). Si se activa para investigacion,
+    # solo se guarda el origen (esquema + dominio) y el SHA-256 de la URL; nunca la
+    # ruta ni los parametros, que pueden traer datos personales.
+    STORE_ANALYSES: bool = False
+
     # Database - DEBE configurarse en .env para produccion
     # Si no esta configurado, usa fallback JSONL (aceptable para desarrollo)
     DATABASE_URL: str = ""

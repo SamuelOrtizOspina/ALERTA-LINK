@@ -27,6 +27,8 @@ ALERTA-LINK es un sistema de analisis forense automatico para detectar URLs de p
 | URL analizada | Realizar el analisis | No se guarda por defecto |
 | Score resultante | Mostrar al usuario | No se guarda |
 
+El guardado de analisis esta apagado por defecto (`STORE_ANALYSES=false`). Si un administrador lo activa con fines de investigacion, solo se guardan el origen (esquema y dominio, por ejemplo `https://ejemplo.com`) y una huella SHA-256 de la URL. La ruta, los parametros y el fragmento, que pueden contener datos personales, nunca se guardan; tampoco los de la URL final ni los de las redirecciones del rastreo. Esto se verifica en `backend/tests/test_privacy.py`.
+
 ### Al usar la funcion "Reportar" (opcional)
 
 | Dato | Proposito | Retencion |
@@ -80,6 +82,7 @@ Los datos **NUNCA** se usan para:
 
 - Conexiones HTTPS obligatorias
 - Hashing de URLs para deduplicacion
+- Analisis no guardados por defecto; si se activa el guardado, solo dominio y huella SHA-256
 - Sin almacenamiento de datos sensibles
 - Acceso restringido a la base de datos
 - Logs sin informacion personal

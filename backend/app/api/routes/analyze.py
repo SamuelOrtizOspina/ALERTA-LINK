@@ -256,7 +256,8 @@ async def analyze_url(
         )
 
         db_saved = False
-        if db is not None:
+        # Privacidad: no se guarda nada salvo que STORE_ANALYSES este activo
+        if db is not None and settings.STORE_ANALYSES:
             try:
                 result_record = AnalysisResult.create(
                     url=data.url,
