@@ -105,7 +105,7 @@ Explica por que es segura o peligrosa
 
 ### APK Lista
 - **Archivo:** `alerta_link_v3.apk` (en la raiz del proyecto)
-- **URL configurada:** `https://alerta.mirrorhub.tech` (permanente)
+- **URL configurada:** `https://alerta.mirrorhub.tech` en esa APK antigua. Ese servidor ya no existe; la app actual apunta a `https://alerta-link-api.onrender.com` (Render, ver `render.yaml`)
 - **Selector de modelo:** ML o Heuristico (en Configuracion)
 - **No requiere modificaciones** - Solo instalar en el dispositivo Android
 

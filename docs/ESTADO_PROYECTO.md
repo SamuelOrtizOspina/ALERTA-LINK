@@ -1,5 +1,5 @@
 # ALERTA-LINK - Estado del Proyecto
-**Fecha de actualizacion:** 2026-01-09
+**Fecha de actualizacion:** 2026-12-03
 
 ## Resumen Ejecutivo
 
@@ -34,6 +34,7 @@ Sistema Forense Automatico de Deteccion de Phishing para dispositivos moviles.
 | POST /analyze | OK | Analizar URL y obtener score |
 | POST /ingest | OK | Ingestar nueva URL al dataset |
 | POST /report | OK | Reportar URL sospechosa |
+| POST /explain | OK | Por que el modelo ML estimo lo que estimo (aportes por caracteristica) |
 | GET /settings | OK | Obtener configuracion |
 | POST /settings/mode | OK | Cambiar modo (auto/online/offline) |
 | GET /settings/status | OK | Estado de conectividad |
@@ -51,9 +52,15 @@ Nueva arquitectura hibrida donde Flutter maneja TODA la logica y Kotlin solo las
 | Pantalla | Estado | Descripcion |
 |----------|--------|-------------|
 | HomeScreen | OK | Ingreso manual de URL |
-| ResultScreen | OK | Semaforo de riesgo + senales |
+| ResultScreen | OK | Veredicto, evidencia, seccion "Por que" (POST /explain, bajo demanda), reporte |
 | SettingsScreen | OK | Toggle modo conexion |
 | HistoryScreen | OK | Historial de analisis |
+
+Verificacion (Flutter 3.50.1, 2026-12-03): `flutter analyze` sin errores ni
+avisos (solo quedan avisos informativos de que `package:flutter/material.dart`
+pasa a `material_ui` en versiones futuras) y `flutter test` con 14 pruebas
+aprobadas, entre ellas la seccion "Por que" y la pantalla de resultado sin
+desbordes en un telefono de 360x690.
 
 ##### Arquitectura
 ```
@@ -152,6 +159,59 @@ El usuario puede cambiar el modo desde la app en cualquier momento.
 
 ---
 
+## Servidor de Produccion (Render)
+
+| Dato | Valor |
+|------|-------|
+| URL | https://alerta-link-api.onrender.com |
+| Definicion | `render.yaml` en la raiz del repositorio (Blueprint de Render) |
+| Codigo | `backend/` (`rootDir`), arranque `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Python | 3.12.10 (la version con la que se probo el modelo) |
+| Salud | `GET /health` |
+| Privacidad | `STORE_ANALYSES="false"` |
+| Claves | VirusTotal y Tranco opcionales, se cargan en el panel de Render (nunca en el repo) |
+
+- **`alerta.mirrorhub.tech` ya no existe**: era un tunel de Cloudflare que se
+  elimino. La app Flutter apunta ahora a la URL de Render
+  (`alerta_link_flutter/lib/services/api_service.dart`); se puede cambiar sin
+  recompilar el codigo con `--dart-define=API_URL=https://...`.
+- Pendiente del dueno de la cuenta de Render: crear el servicio con
+  **New > Blueprint > ALERTA-LINK > Apply**. Hasta entonces la URL de Render no
+  responde y la app muestra un error de conexion.
+- El plan gratuito se duerme sin uso; la primera consulta puede tardar cerca de
+  un minuto.
+
+---
+
+## Explicabilidad del Modelo
+
+- **API:** `POST /explain {"url": "..."}` devuelve `probabilidad_phishing`,
+  `aportes` (caracteristica, nombre, valor, valor_tipico, puntos, sentido),
+  `resumen` e `importancia_global`. Cada aporte es una consulta real al modelo:
+  cuanto cambia la probabilidad si esa caracteristica tuviera su valor tipico.
+  Codigo en `backend/app/services/explicacion.py` y
+  `backend/app/api/routes/explain.py`.
+- **Script:** `python scripts/explicar_url.py URL [URL ...]` imprime la
+  explicacion y guarda una imagen por URL en `reports/explicabilidad/`.
+- **App:** la pantalla de resultado tiene la seccion "Por que", que se carga
+  solo cuando el usuario la pide. Muestra el resumen y una barra por aporte:
+  rojo sube el riesgo, verde lo baja, siempre con la cifra de puntos y el
+  sentido escritos (no depende del color). Si falla, explica el motivo y
+  ofrece reintentar sin romper el resto de la pantalla.
+
+---
+
+## Privacidad
+
+- `STORE_ANALYSES` esta **apagado por defecto** (`backend/app/core/config.py`):
+  el backend responde el analisis pero no lo guarda. Solo se guarda si se
+  activa a proposito con `STORE_ANALYSES=true`. En produccion `render.yaml` lo
+  fija en `"false"`.
+- Los reportes voluntarios envian solo el enlace, el tipo de amenaza y el
+  comentario opcional.
+
+---
+
 ## Arquitectura del Sistema
 
 ```
@@ -208,6 +268,8 @@ Model  API   API  (PostgreSQL/JSONL)
 - **Dataset**: `datasets/splits/train.csv` (5,000 URLs)
 - **Modelo ML**: `models/best_model.pkl`
 - **Backend**: `backend/`
+- **Despliegue**: `render.yaml` (raiz) -> https://alerta-link-api.onrender.com
+- **Explicabilidad**: `backend/app/services/explicacion.py`, `scripts/explicar_url.py`
 - **App Flutter**: `alerta_link_flutter/`
 - **App Android Legacy**: `android-app/`
 - **Documentacion**: `docs/`

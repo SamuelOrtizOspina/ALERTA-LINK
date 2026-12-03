@@ -3,6 +3,11 @@
 **Fecha:** 2026-01-09
 **Dominio:** mirrorhub.tech
 
+> **Aviso (2026-12-03):** esta guia describe el despliegue antiguo. El tunel de
+> `alerta.mirrorhub.tech` ya no existe. El servidor de produccion es ahora
+> https://alerta-link-api.onrender.com, definido en `render.yaml` en la raiz del
+> repositorio. Ver la seccion "Servidor de produccion (Render)" del README.
+
 ---
 
 ## Tabla de Contenido

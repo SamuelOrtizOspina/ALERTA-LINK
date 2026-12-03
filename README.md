@@ -207,7 +207,30 @@ VIRUSTOTAL_API_KEY=tu-api-key-de-virustotal
 VIRUSTOTAL_THRESHOLD=3            # Minimo detecciones para malicioso
 VIRUSTOTAL_UNCERTAINTY_MIN=30     # Score minimo para consultar VT
 VIRUSTOTAL_UNCERTAINTY_MAX=70     # Score maximo para consultar VT
+
+# Privacidad: guardar los analisis en la base de datos (apagado por defecto)
+STORE_ANALYSES=false
 ```
+
+### Servidor de produccion (Render)
+
+El backend de produccion corre en **Render**: https://alerta-link-api.onrender.com
+
+- El servicio se crea desde `render.yaml`, en la raiz del repositorio (Blueprint
+  de Render): instala `backend/requirements.txt`, arranca con
+  `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, usa Python 3.12.10 y
+  revisa `/health`.
+- Para crearlo: en el panel de Render, **New > Blueprint**, elegir este
+  repositorio y pulsar **Apply**. Las claves de VirusTotal y Tranco son
+  opcionales (sin ellas el sistema trabaja sin conexion a esas APIs) y se cargan
+  en el panel de Render, nunca en el repositorio.
+- El plan gratuito se duerme tras un rato sin uso: la primera consulta puede
+  tardar cerca de un minuto. La app espera hasta 40 s en `/explain` y avisa si
+  el servidor no responde.
+- `https://alerta.mirrorhub.tech` **ya no existe**: era un tunel de Cloudflare
+  que se elimino. La app Flutter apunta a la URL de Render
+  (`alerta_link_flutter/lib/services/api_service.dart`) y se puede cambiar sin
+  tocar el codigo con `--dart-define=API_URL=https://...`.
 
 ---
 
@@ -359,6 +382,52 @@ Ingesta URLs para entrenamiento futuro.
 
 ### POST /report
 Reporta URLs sospechosas desde la app movil.
+
+### POST /explain
+Explica por que el modelo de aprendizaje automatico estimo lo que estimo para
+una URL. Para cada caracteristica la cambia por su valor tipico (la mediana del
+entrenamiento) y mide cuanto se mueve la probabilidad de phishing: esos son los
+puntos que aporta (positivo sube el riesgo, negativo lo baja). Limite: 30
+consultas por minuto por IP. La logica esta en
+`backend/app/services/explicacion.py`.
+
+```bash
+curl -X POST https://alerta-link-api.onrender.com/explain \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://secure-paypal-verify.xyz/login"}'
+```
+
+**Respuesta real del modelo actual (abreviada a dos aportes y una importancia):**
+```json
+{
+  "url": "https://secure-paypal-verify.xyz/login",
+  "probabilidad_phishing": 99.3,
+  "aportes": [
+    {"caracteristica": "path_length", "nombre": "Longitud de la ruta",
+     "valor": 6, "valor_tipico": 0, "puntos": 1.1, "sentido": "sube el riesgo"},
+    {"caracteristica": "tld_risk", "nombre": "Extensión muy usada en fraudes",
+     "valor": 1, "valor_tipico": 0, "puntos": 1.0, "sentido": "sube el riesgo"}
+  ],
+  "resumen": "El modelo estima 99 % de probabilidad de phishing. Lo que más sube el riesgo: longitud de la ruta (+1), extensión muy usada en fraudes (+1).",
+  "importancia_global": [
+    {"caracteristica": "path_length", "nombre": "Longitud de la ruta", "puntos": 19.1}
+  ]
+}
+```
+
+Con una probabilidad tan alta los aportes individuales son pequenos: el modelo
+seguiria alarmado aunque cambiara un solo rasgo, porque varios coinciden. El
+servidor responde `application/json` sin `charset`; la app decodifica el cuerpo
+como UTF-8 para conservar las tildes.
+
+En la app Flutter, la pantalla de resultado tiene una seccion **Por que** que
+pide esta explicacion solo cuando el usuario la abre y muestra el resumen y una
+barra por aporte (rojo sube el riesgo, verde lo baja, siempre con la cifra y el
+sentido escritos). Si la consulta falla, la seccion lo dice y ofrece reintentar
+sin afectar el resto del resultado.
+
+Para verlo desde la terminal, con imagenes, ver `scripts/explicar_url.py` en la
+seccion 10.
 
 ---
 
@@ -556,6 +625,13 @@ python scripts/calibrate_heuristic_weights.py
 python scripts/evaluate_offline.py test.csv
 ```
 
+### Explicabilidad
+```bash
+# Por que el modelo dijo lo que dijo de una o varias URL: texto en consola y
+# una imagen por URL en reports/explicabilidad/
+python scripts/explicar_url.py https://mi-banco-verificar.online
+```
+
 ### Pruebas del backend
 ```bash
 cd backend
@@ -609,7 +685,16 @@ Modo offline, 14 de noviembre de 2026:
 
 ### Rate Limiting
 - `/analyze`: 30 requests/minuto por IP
+- `/explain`: 30 requests/minuto por IP
 - VirusTotal: 4 queries/minuto (plan gratuito)
+
+### Privacidad
+- `STORE_ANALYSES` esta **apagado por defecto** (`backend/app/core/config.py`):
+  el backend analiza la URL y responde, pero no guarda el analisis en la base
+  de datos. Solo se guarda si se activa a proposito con `STORE_ANALYSES=true`.
+- `render.yaml` lo fija en `"false"` en produccion.
+- Los reportes voluntarios (`/report`) envian solo el enlace, el tipo de
+  amenaza y el comentario opcional.
 
 ---
 
@@ -630,8 +715,9 @@ Proyecto de tesis - Universidad Manuela Beltran 2026
 ## Contacto
 
 - **Repositorio:** [GitHub](https://github.com/samuelortizospina/alerta-link)
-- **API Produccion:** https://alerta.mirrorhub.tech
+- **API Produccion:** https://alerta-link-api.onrender.com (Render, ver
+  `render.yaml`). La direccion anterior, `alerta.mirrorhub.tech`, ya no existe.
 
 ---
 
-**Ultima actualizacion:** 2026-01-19
+**Ultima actualizacion:** 2026-12-03
