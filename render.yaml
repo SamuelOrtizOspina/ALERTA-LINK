@@ -1,0 +1,25 @@
+# Despliegue del backend en Render (Blueprint).
+# Render lee este archivo al crear el servicio desde el repositorio de GitHub.
+services:
+  - type: web
+    name: alerta-link-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      # La misma version con la que se probo el modelo (scikit-learn 1.9.0)
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      # Privacidad: no guardar los analisis (politica de privacidad)
+      - key: STORE_ANALYSES
+        value: "false"
+      # Opcionales: sin ellas el sistema funciona en modo sin conexion
+      - key: VIRUSTOTAL_API_KEY
+        sync: false
+      - key: TRANCO_API_KEY
+        sync: false
+      - key: TRANCO_API_EMAIL
+        sync: false
