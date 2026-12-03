@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
+import '../models/explicacion.dart';
 import '../models/url_analysis.dart';
 
 /// Configuracion de la API segun ambiente
@@ -81,6 +84,105 @@ class ApiService {
     } catch (e) {
       if (e is ApiException) rethrow;
       throw ApiException('Error inesperado: $e', 0);
+    }
+  }
+
+  /// Cliente HTTP para explain(). Las pruebas ponen aqui un MockClient de
+  /// package:http/testing.dart; en la app queda en null y se usa el cliente
+  /// por defecto del paquete http.
+  @visibleForTesting
+  static http.Client? httpClient;
+
+  /// Pide al backend por que el modelo estimo lo que estimo (POST /explain).
+  ///
+  /// Lanza [ApiException] con un mensaje listo para mostrar si algo falla.
+  /// El tiempo de espera es mas largo que el de analyzeUrl porque el servidor
+  /// gratuito de Render se duerme y tarda en despertar.
+  static Future<Explicacion> explain(String url) async {
+    final Uri uri = Uri.parse('$baseUrl/explain');
+    const Map<String, String> headers = {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'ALERTA-LINK-App',
+    };
+    final String body = jsonEncode({'url': url});
+    final http.Client? cliente = httpClient;
+
+    try {
+      final http.Response response = await (cliente != null
+              ? cliente.post(uri, headers: headers, body: body)
+              : http.post(uri, headers: headers, body: body))
+          .timeout(const Duration(seconds: 40));
+
+      // Se decodifica como UTF-8 aunque el servidor no declare el charset:
+      // los nombres de las caracteristicas llevan tildes.
+      final String texto = utf8.decode(response.bodyBytes, allowMalformed: true);
+
+      if (response.statusCode == 200) {
+        final Object? json = jsonDecode(texto);
+        if (json is! Map<String, dynamic>) {
+          throw ApiException(
+            'El servidor devolvio una explicacion con un formato inesperado.',
+            response.statusCode,
+          );
+        }
+        return Explicacion.fromJson(json);
+      }
+      throw ApiException(
+        _mensajeErrorExplicacion(response.statusCode, texto),
+        response.statusCode,
+      );
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw ApiException(
+        'El servidor tardo demasiado en responder. Si estaba en reposo puede '
+        'tardar hasta un minuto en despertar: vuelve a intentarlo.',
+        0,
+      );
+    } on http.ClientException catch (e) {
+      throw ApiException(
+        'No se pudo conectar con el servidor (${e.message}). '
+        'Revisa tu conexion a internet.',
+        0,
+      );
+    } on FormatException {
+      throw ApiException(
+        'El servidor devolvio una respuesta que no se pudo leer.',
+        0,
+      );
+    } catch (e) {
+      throw ApiException('Error inesperado al pedir la explicacion: $e', 0);
+    }
+  }
+
+  static String _mensajeErrorExplicacion(int codigo, String cuerpo) {
+    String? detalle;
+    try {
+      final Object? json = jsonDecode(cuerpo);
+      if (json is Map && json['detail'] is String) {
+        // Sin punto final: el mensaje de abajo pone el suyo.
+        detalle = (json['detail'] as String).trim();
+        while (detalle!.endsWith('.')) {
+          detalle = detalle.substring(0, detalle.length - 1);
+        }
+      }
+    } on FormatException {
+      detalle = null;
+    }
+    switch (codigo) {
+      case 400:
+        return 'El servidor no acepto el enlace: ${detalle ?? 'URL no valida'}.';
+      case 404:
+        return 'Este servidor todavia no ofrece explicaciones (falta /explain).';
+      case 429:
+        return 'Demasiadas consultas seguidas. Espera un minuto y vuelve a '
+            'intentarlo.';
+      case 503:
+        return 'El modelo no esta cargado en el servidor. Vuelve a intentarlo '
+            'en unos minutos.';
+      default:
+        return 'El servidor respondio con un error ($codigo)'
+            '${detalle != null ? ': $detalle' : ''}.';
     }
   }
 

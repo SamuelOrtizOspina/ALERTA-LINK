@@ -1,20 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/explicacion.dart';
 import '../models/url_analysis.dart';
 import '../services/api_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/explanation.dart';
 import 'widgets/forensic.dart';
 import 'widgets/verdict.dart';
 
 /// Resultado del analisis.
 ///
 /// La pantalla esta ordenada como un dictamen: veredicto, evidencia que lo
-/// sostiene, que hacer, y al final la ficha tecnica.
+/// sostiene, por que lo dijo el modelo, que hacer, y al final la ficha
+/// tecnica.
 class ResultScreen extends StatefulWidget {
   final UrlAnalysis analysis;
 
-  const ResultScreen({super.key, required this.analysis});
+  /// Trae la explicacion del modelo. Por defecto llama a POST /explain;
+  /// las pruebas pasan una funcion simulada.
+  final Future<Explicacion> Function(String url) explicar;
+
+  const ResultScreen({
+    super.key,
+    required this.analysis,
+    this.explicar = ApiService.explain,
+  });
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
@@ -105,6 +116,14 @@ class _ResultScreenState extends State<ResultScreen>
             ),
             const SizedBox(height: AlertaSpace.md),
             EvidenceTable(signals: analysis.signals),
+            const SizedBox(height: AlertaSpace.xl),
+
+            // Explicabilidad del modelo (POST /explain), bajo demanda.
+            const SectionHeading('Por que'),
+            const SizedBox(height: AlertaSpace.md),
+            ExplanationSection(
+              cargar: () => widget.explicar(analysis.url),
+            ),
             const SizedBox(height: AlertaSpace.xl),
 
             if (recomendaciones.isNotEmpty) ...<Widget>[
