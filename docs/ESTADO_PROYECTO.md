@@ -175,11 +175,64 @@ El usuario puede cambiar el modo desde la app en cualquier momento.
   elimino. La app Flutter apunta ahora a la URL de Render
   (`alerta_link_flutter/lib/services/api_service.dart`); se puede cambiar sin
   recompilar el codigo con `--dart-define=API_URL=https://...`.
-- Pendiente del dueno de la cuenta de Render: crear el servicio con
-  **New > Blueprint > ALERTA-LINK > Apply**. Hasta entonces la URL de Render no
-  responde y la app muestra un error de conexion.
+- El servicio ya esta creado en Render y responde (`/health` con
+  `model_loaded: true`, verificado el 2026-12-03; ver "Prueba en produccion").
 - El plan gratuito se duerme sin uso; la primera consulta puede tardar cerca de
   un minuto.
+
+---
+
+## Prueba en produccion
+
+**Fecha:** 2026-12-03. App Flutter (`ApiService` con el cliente http real, sin
+emulador ni simulaciones) contra https://alerta-link-api.onrender.com.
+
+Prueba: `alerta_link_flutter/test/produccion_test.dart`, etiqueta `produccion`
+(declarada en `alerta_link_flutter/dart_test.yaml`). Se salta si no se pasa
+`--dart-define=PRODUCCION=1`, asi `flutter test` normal no necesita internet
+(29 pasan y 9 se saltan, entre ellas las de produccion). Antes de probar,
+despierta el servidor con `GET /health` y hasta 3 minutos de espera.
+
+Repetirla (desde `alerta_link_flutter/`):
+
+```
+flutter test --dart-define=PRODUCCION=1 --tags produccion test/produccion_test.dart
+```
+
+Resultado: **9 de 9 pasan**.
+
+| Caso (modelo `ml`) | Resultado real |
+|--------------------|----------------|
+| `checkHealth()` | `true` |
+| `getSettings()` | `app_name: ALERTA-LINK`, modo `auto` |
+| https://www.bancolombia.com | SAFE, score 0, `model_used: ml` |
+| https://www.nequi.com.co | SAFE, score 0, `model_used: ml` |
+| https://bancolombia.com.verificacion-cuenta.top/personas/ingresar | HIGH, score 100, `model_used: ml` |
+| http://paypal-login-security-update.com/signin (suplanta PayPal) | HIGH, score 100, `model_used: ml` |
+| `analyzeUrl` sin argumento `model` | la app envia `ml` y el backend responde `model_used: ml` |
+| `explain` del phishing de Bancolombia | 95.1 % de phishing; aportes "Longitud del dominio" (+39.5), "Extensión muy usada en fraudes" (tilde bien decodificada) (+5.4), "Longitud de la ruta" (-2.9)...; resumen "El modelo estima 95 % de probabilidad de phishing. Lo que más sube el riesgo: ..." |
+| `reportUrl` | solo se comprueba que existe; **no se llama** para no guardar reportes falsos en produccion |
+
+**Modelo por defecto del backend.** Comparado con curl (`POST /analyze`):
+sin el campo `model` el backend usa **`heuristic`**
+(`backend/app/schemas/analyze.py`: `default=ModelType.HEURISTIC`); con
+`"model": "ml"` responde `model_used: ml`. Con estas cuatro URLs los dos
+modelos dieron el mismo nivel y score (0 SAFE las legitimas, 100 HIGH las de
+phishing). La app no depende del valor por defecto: `ApiService.analyzeUrl`
+siempre envia `model` (por defecto `ml`).
+
+```
+curl -s -X POST https://alerta-link-api.onrender.com/analyze \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://www.bancolombia.com","mode":"online"}'               # model_used: heuristic
+curl -s -X POST https://alerta-link-api.onrender.com/analyze \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://www.bancolombia.com","mode":"online","model":"ml"}'  # model_used: ml
+```
+
+Nota: el backend responde `Content-Type: application/json` sin `charset`; la
+app decodifica el cuerpo como UTF-8 (`ApiService._texto`) y la prueba confirma
+que las tildes llegan bien (sin "Ã" ni caracteres de reemplazo).
 
 ---
 

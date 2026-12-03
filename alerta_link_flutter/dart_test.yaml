@@ -1,0 +1,6 @@
+# Etiquetas de las pruebas (flutter test --tags / --exclude-tags).
+tags:
+  # Llama al backend real de Render: necesita internet y
+  # --dart-define=PRODUCCION=1 (sin eso test/produccion_test.dart se salta).
+  produccion:
+    timeout: 6m
