@@ -1,4 +1,4 @@
-/// Modelos de datos para el analisis de URLs
+// Modelos de datos para el analisis de URLs
 
 /// Resultado del analisis de una URL
 class UrlAnalysis {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'ui/home_screen.dart';
+import 'ui/theme/app_theme.dart';
 import 'services/sms_service.dart';
 
 void main() {
@@ -20,38 +21,9 @@ class AlertaLinkApp extends StatelessWidget {
     return MaterialApp(
       title: 'ALERTA-LINK',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.blue,
-          brightness: Brightness.light,
-        ),
-        useMaterial3: true,
-        appBarTheme: const AppBarTheme(
-          centerTitle: true,
-          elevation: 0,
-        ),
-        cardTheme: CardThemeData(
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-      ),
-      darkTheme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.blue,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
+      // Todos los tokens visuales viven en ui/theme/app_theme.dart
+      theme: buildAlertaTheme(Brightness.light),
+      darkTheme: buildAlertaTheme(Brightness.dark),
       themeMode: ThemeMode.system,
       home: const HomeScreen(),
     );

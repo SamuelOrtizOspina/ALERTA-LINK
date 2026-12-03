@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
 import '../models/url_analysis.dart';
 import '../services/api_service.dart';
+import 'theme/app_theme.dart';
+import 'widgets/forensic.dart';
+import 'widgets/verdict.dart';
 
-/// Pantalla de resultado del analisis (semaforo)
+/// Resultado del analisis.
+///
+/// La pantalla esta ordenada como un dictamen: veredicto, evidencia que lo
+/// sostiene, que hacer, y al final la ficha tecnica.
 class ResultScreen extends StatefulWidget {
   final UrlAnalysis analysis;
 
@@ -12,396 +20,149 @@ class ResultScreen extends StatefulWidget {
   State<ResultScreen> createState() => _ResultScreenState();
 }
 
-class _ResultScreenState extends State<ResultScreen> {
+class _ResultScreenState extends State<ResultScreen>
+    with SingleTickerProviderStateMixin {
   /// Evita reportes duplicados del mismo analisis
   bool _yaReportado = false;
   bool _enviandoReporte = false;
 
+  /// Unico movimiento no solicitado de la app: la llegada del veredicto.
+  /// El puntaje sube y el marcador se coloca en la escala; el resto de la
+  /// pantalla entra quieta.
+  late final AnimationController _entrada = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  );
+  bool _entradaIniciada = false;
+
   UrlAnalysis get analysis => widget.analysis;
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Resultado'),
-        centerTitle: true,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Semaforo
-            _buildTrafficLight(),
-            const SizedBox(height: 24),
-
-            // URL analizada
-            _buildUrlCard(),
-            const SizedBox(height: 16),
-
-            // Score y nivel
-            _buildScoreCard(),
-            const SizedBox(height: 16),
-
-            // Senales detectadas
-            _buildSignalsCard(),
-            const SizedBox(height: 16),
-
-            // Recomendaciones
-            _buildRecommendationsCard(),
-            const SizedBox(height: 16),
-
-            // Reporte voluntario (RF-10)
-            _buildReportCard(),
-            const SizedBox(height: 16),
-
-            // Info del analisis
-            _buildInfoCard(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTrafficLight() {
-    final color = _getRiskColor(analysis.riskLevel);
-    final icon = _getRiskIcon(analysis.riskLevel);
-
-    return Card(
-      elevation: 4,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Container(
-        padding: const EdgeInsets.all(32),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          children: [
-            // Icono grande
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: color,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: color.withOpacity(0.4),
-                    blurRadius: 20,
-                    spreadRadius: 5,
-                  ),
-                ],
-              ),
-              child: Icon(icon, color: Colors.white, size: 48),
-            ),
-            const SizedBox(height: 16),
-
-            // Nivel de riesgo
-            Text(
-              analysis.riskLevel == RiskLevel.safe
-                  ? 'Seguro'
-                  : 'Riesgo ${analysis.riskLevel.displayName}',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Score
-            Text(
-              'Puntuacion: ${analysis.score}/100',
-              style: const TextStyle(fontSize: 16, color: Colors.grey),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUrlCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'URL Analizada',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              analysis.url,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 14,
-              ),
-            ),
-            if (analysis.sourcePackage != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Fuente: ${analysis.sourcePackage}',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey.shade600,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildScoreCard() {
-    final color = _getRiskColor(analysis.riskLevel);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            // Indicador circular
-            SizedBox(
-              width: 60,
-              height: 60,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CircularProgressIndicator(
-                    value: analysis.score / 100,
-                    backgroundColor: Colors.grey.shade200,
-                    color: color,
-                    strokeWidth: 6,
-                  ),
-                  Center(
-                    child: Text(
-                      '${analysis.score}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 16),
-
-            // Detalles
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Modo: ${analysis.modeUsed}',
-                    style: const TextStyle(fontWeight: FontWeight.w500),
-                  ),
-                  Text(
-                    '${analysis.signals.length} senales detectadas',
-                    style: TextStyle(color: Colors.grey.shade600),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSignalsCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.radar, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  'Senales Detectadas (${analysis.signals.length})',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (analysis.signals.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  'No se detectaron senales de riesgo',
-                  style: TextStyle(color: Colors.green, fontStyle: FontStyle.italic),
-                ),
-              )
-            else
-              ...analysis.signals.map((signal) => _buildSignalItem(signal)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSignalItem(Signal signal) {
-    // Tres tipos de senal:
-    // - Positiva (peso < 0): bonificacion de confianza (verde)
-    // - Informativa (peso == 0): solo contexto, no suma al score (gris)
-    // - De riesgo (peso > 0): usa el color segun su severidad
-    final bool isPositive = signal.weight < 0;
-    final bool isInformational = signal.weight == 0;
-
-    final Color color;
-    final IconData icon;
-    final String badgeText;
-    if (isPositive) {
-      color = Colors.green;
-      icon = Icons.check_circle;
-      badgeText = 'CONFIANZA';
-    } else if (isInformational) {
-      color = Colors.blueGrey;
-      icon = Icons.info_outline;
-      badgeText = 'INFORMATIVA';
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entradaIniciada) return;
+    _entradaIniciada = true;
+    // Si el sistema pide menos movimiento, el veredicto aparece ya colocado.
+    if (MediaQuery.of(context).disableAnimations) {
+      _entrada.value = 1.0;
     } else {
-      color = _getSeverityColor(signal.severity);
-      icon = _getSeverityIcon(signal.severity);
-      badgeText = signal.severity.toUpperCase();
+      _entrada.forward();
     }
+  }
 
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border(left: BorderSide(color: color, width: 3)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Nombre de la senal detectada (ej: NO_HTTPS, BRAND_IMPERSONATION)
-                if (signal.id.isNotEmpty)
-                  Text(
-                    signal.id,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: color,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                // Explicacion en lenguaje sencillo
-                if (signal.message.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    signal.message,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: color.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        badgeText,
-                        style: TextStyle(fontSize: 10, color: color, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      isInformational
-                          ? 'No suma al puntaje'
-                          : 'Peso: ${signal.weight > 0 ? '+' : ''}${signal.weight}',
-                      style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+  @override
+  void dispose() {
+    _entrada.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AlertaPalette p = AlertaPalette.of(context);
+    final List<String> recomendaciones = analysis.recommendations;
+
+    return Scaffold(
+      appBar: forensicAppBar(
+        context,
+        title: 'Resultado del analisis',
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'Copiar enlace',
+            icon: const Icon(Icons.content_copy, size: 18),
+            onPressed: _copiarUrl,
           ),
+          const SizedBox(width: AlertaSpace.xs),
         ],
       ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AlertaSpace.gutter,
+          AlertaSpace.lg,
+          AlertaSpace.gutter,
+          AlertaSpace.xxl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            AnimatedBuilder(
+              animation: _entrada,
+              builder: (BuildContext context, Widget? child) {
+                return VerdictPanel(
+                  analysis: analysis,
+                  progress: Curves.easeOutCubic.transform(_entrada.value),
+                  onCopyUrl: _copiarUrl,
+                );
+              },
+            ),
+            const SizedBox(height: AlertaSpace.xl),
+
+            SectionHeading('Evidencia', count: analysis.signals.length),
+            const SizedBox(height: AlertaSpace.sm),
+            Text(
+              'Cada fila es un control que el motor aplico sobre el enlace. '
+              'El peso indica cuanto empuja ese hallazgo hacia el riesgo.',
+              style: AlertaType.bodySm.copyWith(color: p.textMuted),
+            ),
+            const SizedBox(height: AlertaSpace.md),
+            EvidenceTable(signals: analysis.signals),
+            const SizedBox(height: AlertaSpace.xl),
+
+            if (recomendaciones.isNotEmpty) ...<Widget>[
+              const SectionHeading('Que hacer ahora'),
+              const SizedBox(height: AlertaSpace.md),
+              _buildRecomendaciones(p, recomendaciones),
+              const SizedBox(height: AlertaSpace.xl),
+            ],
+
+            // RF-10: reporte voluntario
+            SectionHeading(
+              _yaReportado ? 'Enlace reportado' : 'Reportar el enlace',
+            ),
+            const SizedBox(height: AlertaSpace.md),
+            _buildReporte(p),
+            const SizedBox(height: AlertaSpace.xl),
+
+            const SectionHeading('Ficha tecnica'),
+            const SizedBox(height: AlertaSpace.md),
+            _buildFichaTecnica(p),
+          ],
+        ),
+      ),
     );
   }
 
-  Color _getSeverityColor(String severity) {
-    switch (severity.toUpperCase()) {
-      case 'HIGH':
-      case 'CRITICAL':
-        return Colors.red;
-      case 'MEDIUM':
-        return Colors.orange;
-      case 'LOW':
-        return Colors.yellow.shade700;
-      default:
-        return Colors.blue;
-    }
-  }
-
-  IconData _getSeverityIcon(String severity) {
-    switch (severity.toUpperCase()) {
-      case 'HIGH':
-      case 'CRITICAL':
-        return Icons.error;
-      case 'MEDIUM':
-        return Icons.warning;
-      case 'LOW':
-        return Icons.info;
-      default:
-        return Icons.help_outline;
-    }
-  }
-
-  Widget _buildRecommendationsCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Recomendaciones',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
+  Widget _buildRecomendaciones(AlertaPalette p, List<String> recomendaciones) {
+    final Color tone = p.risk(analysis.riskLevel);
+    return ForensicPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (int i = 0; i < recomendaciones.length; i++)
+            Padding(
+              padding: EdgeInsets.only(
+                bottom: i == recomendaciones.length - 1 ? 0 : AlertaSpace.md,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  // Marca de accion, no numeracion: estas medidas no son
+                  // pasos en orden, son cosas que conviene hacer.
+                  Container(
+                    width: 11,
+                    height: 2,
+                    margin: const EdgeInsets.only(top: 9, right: AlertaSpace.md),
+                    color: tone,
+                  ),
+                  Expanded(
+                    child: Text(
+                      recomendaciones[i],
+                      style: AlertaType.body.copyWith(color: p.text),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            ...analysis.recommendations.map(
-              (rec) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.arrow_right, size: 20),
-                    const SizedBox(width: 4),
-                    Expanded(child: Text(rec)),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -410,63 +171,39 @@ class _ResultScreenState extends State<ResultScreen> {
   // RF-10: Reporte voluntario de enlaces sospechosos
   // ==========================================================
 
-  Widget _buildReportCard() {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+  Widget _buildReporte(AlertaPalette p) {
+    return ForensicPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            _yaReportado
+                ? 'El reporte quedo registrado y entra en el ciclo de '
+                    'retroalimentacion del motor.'
+                : 'Si este enlace es fraudulento, reportalo: se envia el '
+                    'enlace, el tipo de amenaza y tu comentario. Nada mas.',
+            style: AlertaType.bodySm.copyWith(color: p.textMuted),
+          ),
+          const SizedBox(height: AlertaSpace.lg),
+          if (_yaReportado)
             Row(
-              children: [
-                Icon(
-                  _yaReportado ? Icons.verified : Icons.flag_outlined,
-                  color: _yaReportado ? Colors.green : Colors.orange.shade700,
-                ),
-                const SizedBox(width: 8),
+              children: <Widget>[
+                StateTag('ENVIADO', color: p.safe, icon: Icons.check),
+                const SizedBox(width: AlertaSpace.sm),
                 Text(
-                  _yaReportado ? 'Enlace reportado' : 'Reportar este enlace',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  'Gracias por contribuir.',
+                  style: AlertaType.bodySm.copyWith(color: p.textMuted),
                 ),
               ],
+            )
+          else
+            PrimaryAction(
+              label: _enviandoReporte ? 'Enviando reporte' : 'Reportar enlace',
+              icon: Icons.flag_outlined,
+              busy: _enviandoReporte,
+              onPressed: _mostrarDialogoReporte,
             ),
-            const SizedBox(height: 8),
-            Text(
-              _yaReportado
-                  ? 'Gracias por contribuir. Tu reporte ayuda a proteger a otras personas.'
-                  : 'Si crees que este enlace es fraudulento, puedes reportarlo de '
-                    'forma anonima. No se envian datos personales.',
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: (_yaReportado || _enviandoReporte) ? null : _mostrarDialogoReporte,
-                icon: _enviandoReporte
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(_yaReportado ? Icons.check : Icons.flag),
-                label: Text(
-                  _enviandoReporte
-                      ? 'Enviando...'
-                      : _yaReportado
-                          ? 'Ya reportado'
-                          : 'Reportar enlace sospechoso',
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _yaReportado ? Colors.green : Colors.orange.shade700,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -474,60 +211,99 @@ class _ResultScreenState extends State<ResultScreen> {
   /// Pide confirmacion antes de enviar, como exige el RF-10.
   /// Permite elegir el tipo de amenaza y agregar un comentario opcional.
   Future<void> _mostrarDialogoReporte() async {
+    final AlertaPalette p = AlertaPalette.of(context);
     String tipoSeleccionado = 'phishing';
     final controladorComentario = TextEditingController();
+
+    InputDecoration decoracion(String label, String? hint) {
+      return InputDecoration(
+        labelText: label,
+        hintText: hint,
+        isDense: true,
+        labelStyle: AlertaType.label.copyWith(color: p.textMuted),
+        border: OutlineInputBorder(
+          borderRadius: AlertaRadius.panel,
+          borderSide: BorderSide(color: p.line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: AlertaRadius.panel,
+          borderSide: BorderSide(color: p.line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: AlertaRadius.panel,
+          borderSide: BorderSide(color: p.text, width: 1.6),
+        ),
+      );
+    }
 
     final confirmado = await showDialog<bool>(
       context: context,
       builder: (contextoDialogo) => StatefulBuilder(
         builder: (contexto, actualizarDialogo) => AlertDialog(
-          title: const Text('Confirmar reporte'),
+          backgroundColor: p.panel,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: AlertaRadius.panel,
+            side: BorderSide(color: p.line),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(
+            AlertaSpace.lg,
+            AlertaSpace.lg,
+            AlertaSpace.lg,
+            AlertaSpace.md,
+          ),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                'Reportar este enlace',
+                style: AlertaType.section.copyWith(color: p.text),
+              ),
+              const SizedBox(height: AlertaSpace.sm),
+              MonoUrl(analysis.url, size: 12.5, maxLines: 2),
+            ],
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  analysis.url,
-                  style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 16),
+              children: <Widget>[
                 // Los valores deben coincidir con el enum del backend:
                 // phishing | malware | scam | unknown
                 DropdownButtonFormField<String>(
                   initialValue: tipoSeleccionado,
-                  decoration: const InputDecoration(
-                    labelText: 'Tipo de amenaza',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                  decoration: decoracion('Tipo de amenaza', null),
+                  style: AlertaType.bodySm.copyWith(color: p.text),
                   items: const [
                     DropdownMenuItem(
-                        value: 'phishing', child: Text('Phishing / suplantacion')),
+                        value: 'phishing',
+                        child: Text('Phishing / suplantacion')),
                     DropdownMenuItem(value: 'malware', child: Text('Malware')),
                     DropdownMenuItem(value: 'scam', child: Text('Estafa')),
-                    DropdownMenuItem(value: 'unknown', child: Text('No estoy seguro')),
+                    DropdownMenuItem(
+                        value: 'unknown', child: Text('No estoy seguro')),
                   ],
-                  onChanged: (valor) =>
-                      actualizarDialogo(() => tipoSeleccionado = valor ?? 'phishing'),
+                  onChanged: (valor) => actualizarDialogo(
+                      () => tipoSeleccionado = valor ?? 'phishing'),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AlertaSpace.md),
                 TextField(
                   controller: controladorComentario,
                   maxLines: 2,
                   maxLength: 500,
-                  decoration: const InputDecoration(
-                    labelText: 'Comentario (opcional)',
-                    hintText: 'Ej: lo recibi por SMS del banco',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                  style: AlertaType.bodySm.copyWith(color: p.text),
+                  decoration: decoracion(
+                    'Comentario (opcional)',
+                    'Lo recibi por SMS del banco',
                   ),
                 ),
                 Text(
-                  'El reporte es anonimo: solo se envia el enlace, el tipo y tu comentario.',
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  'El reporte es anonimo: no se envia ningun dato personal.',
+                  style: AlertaType.bodySm.copyWith(
+                    fontSize: 11.5,
+                    color: p.textFaint,
+                  ),
                 ),
               ],
             ),
@@ -564,69 +340,76 @@ class _ResultScreenState extends State<ResultScreen> {
       _yaReportado = exito;
     });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(exito
-            ? 'Reporte enviado. Gracias por contribuir.'
-            : 'No se pudo enviar el reporte. Revisa tu conexion.'),
-        backgroundColor: exito ? Colors.green : Colors.red,
+    _mostrarAviso(
+      exito
+          ? 'Enlace reportado. Gracias por contribuir.'
+          : 'No se pudo enviar el reporte: el servidor no respondio. '
+              'Revisa tu conexion y vuelve a intentarlo.',
+      exito,
+    );
+  }
+
+  Widget _buildFichaTecnica(AlertaPalette p) {
+    final bool hayNormalizada = analysis.normalizedUrl.isNotEmpty &&
+        analysis.normalizedUrl != analysis.url;
+
+    return ForensicPanel(
+      padding: const EdgeInsets.fromLTRB(
+        AlertaSpace.lg,
+        AlertaSpace.sm,
+        AlertaSpace.lg,
+        AlertaSpace.md,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          MetaRow('Motor', analysis.modelDisplayName),
+          MetaRow('Modo', analysis.modeUsed),
+          MetaRow('Senales', analysis.signals.length.toString()),
+          MetaRow('Origen', analysis.sourcePackage ?? 'Entrada manual'),
+          MetaRow('Analizado', _formatDateTime(analysis.analyzedAt)),
+          if (hayNormalizada) ...<Widget>[
+            const SizedBox(height: AlertaSpace.md),
+            Text(
+              'Enlace normalizado',
+              style: AlertaType.label.copyWith(color: p.textMuted),
+            ),
+            const SizedBox(height: AlertaSpace.xs),
+            MonoUrl(analysis.normalizedUrl, size: 12.5),
+          ],
+        ],
       ),
     );
   }
 
-  Widget _buildInfoCard() {
-    return Card(
-      color: Colors.grey.shade100,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Icon(Icons.access_time, size: 16, color: Colors.grey.shade600),
-            const SizedBox(width: 8),
-            Text(
-              'Analizado: ${_formatDateTime(analysis.analyzedAt)}',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey.shade600,
-              ),
+  Future<void> _copiarUrl() async {
+    await Clipboard.setData(ClipboardData(text: analysis.url));
+    if (!mounted) return;
+    _mostrarAviso('Enlace copiado', true);
+  }
+
+  void _mostrarAviso(String mensaje, bool exito) {
+    final AlertaPalette p = AlertaPalette.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(
+              exito ? Icons.check : Icons.error_outline,
+              size: 16,
+              color: exito ? p.safe : p.high,
             ),
+            const SizedBox(width: AlertaSpace.sm),
+            Expanded(child: Text(mensaje)),
           ],
         ),
       ),
     );
   }
 
-  Color _getRiskColor(RiskLevel level) {
-    switch (level) {
-      case RiskLevel.safe:
-        return Colors.green;
-      case RiskLevel.low:
-        return Colors.yellow.shade700;
-      case RiskLevel.medium:
-        return Colors.orange;
-      case RiskLevel.high:
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  IconData _getRiskIcon(RiskLevel level) {
-    switch (level) {
-      case RiskLevel.safe:
-        return Icons.check_circle;
-      case RiskLevel.low:
-        return Icons.info;
-      case RiskLevel.medium:
-        return Icons.warning;
-      case RiskLevel.high:
-        return Icons.dangerous;
-      default:
-        return Icons.help;
-    }
-  }
-
   String _formatDateTime(DateTime dt) {
-    return '${dt.day}/${dt.month}/${dt.year} ${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
+    String dos(int v) => v.toString().padLeft(2, '0');
+    return '${dos(dt.day)}/${dos(dt.month)}/${dt.year} ${dos(dt.hour)}:${dos(dt.minute)}';
   }
 }

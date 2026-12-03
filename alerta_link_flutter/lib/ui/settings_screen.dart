@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+
 import '../logic/url_analyzer.dart';
 import '../services/api_service.dart';
+import 'theme/app_theme.dart';
+import 'widgets/forensic.dart';
 
-/// Pantalla de configuracion
+/// Configuracion: estado del servidor, motor de analisis y servicios.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -34,22 +37,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _isServerOnline = false;
     }
 
+    if (!mounted) return;
     setState(() => _isLoading = false);
   }
 
   Future<void> _changeModel(String model) async {
-    setState(() => _isLoading = true);
+    if (model == _currentModel) return;
 
     try {
       await UrlAnalyzer.setModel(model);
-      _currentModel = model;
+      if (!mounted) return;
+      setState(() => _currentModel = model);
       final modelName = model == 'ml' ? 'Machine Learning' : 'Heuristico';
-      _showSnackBar('Modelo cambiado a: $modelName');
+      _showSnackBar('Los proximos analisis usaran el motor $modelName');
     } catch (e) {
-      _showSnackBar('Error al cambiar modelo');
+      if (!mounted) return;
+      _showSnackBar('No se pudo cambiar el motor de analisis');
     }
-
-    setState(() => _isLoading = false);
   }
 
   void _showSnackBar(String message) {
@@ -60,196 +64,289 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final AlertaPalette p = AlertaPalette.of(context);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Configuracion'),
-        centerTitle: true,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                // Estado del servidor
-                _buildServerStatus(),
-                const SizedBox(height: 24),
-
-                // Modo de conexion
-                _buildModeSection(),
-                const SizedBox(height: 24),
-
-                // Servicios
-                if (_serverSettings != null) _buildServicesSection(),
-                const SizedBox(height: 24),
-
-                // Info de la app
-                _buildAppInfo(),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildServerStatus() {
-    return Card(
-      child: ListTile(
-        leading: Icon(
-          _isServerOnline ? Icons.cloud_done : Icons.cloud_off,
-          color: _isServerOnline ? Colors.green : Colors.red,
+      appBar: forensicAppBar(context, title: 'Configuracion'),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AlertaSpace.gutter,
+          AlertaSpace.lg,
+          AlertaSpace.gutter,
+          AlertaSpace.xxl,
         ),
-        title: Text(
-          _isServerOnline ? 'Servidor conectado' : 'Servidor desconectado',
-        ),
-        subtitle: Text(ApiService.baseUrl),
-        trailing: IconButton(
-          icon: const Icon(Icons.refresh),
-          onPressed: _loadSettings,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildModeSection() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Modelo de Analisis',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const SectionHeading('Servidor de analisis'),
+            const SizedBox(height: AlertaSpace.md),
+            _buildServerStatus(p),
+            const SizedBox(height: AlertaSpace.xl),
+
+            const SectionHeading('Motor de analisis'),
+            const SizedBox(height: AlertaSpace.sm),
+            Text(
+              'Elige con que motor se analizan los enlaces. El cambio se '
+              'aplica al proximo analisis.',
+              style: AlertaType.bodySm.copyWith(color: p.textMuted),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Selecciona el tipo de modelo para detectar phishing:',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AlertaSpace.md),
             _buildModelOption(
-              'ml',
-              'Machine Learning',
-              'GradientBoosting (98.75% accuracy) + APIs',
-              Icons.psychology,
-            ),
-            _buildModelOption(
+              p,
               'heuristic',
               'Heuristico',
-              'Reglas calibradas (75.88% accuracy) + APIs',
-              Icons.rule,
+              'Reglas calibradas con consulta a APIs externas. '
+                  '75.88% de acierto en la evaluacion.',
             ),
+            const SizedBox(height: AlertaSpace.sm),
+            _buildModelOption(
+              p,
+              'ml',
+              'Machine Learning',
+              'GradientBoosting con consulta a APIs externas. '
+                  '98.75% de acierto en la evaluacion.',
+            ),
+
+            if (_serverSettings != null) ...<Widget>[
+              const SizedBox(height: AlertaSpace.xl),
+              const SectionHeading('Servicios externos'),
+              const SizedBox(height: AlertaSpace.md),
+              _buildServicesSection(p),
+            ],
+
+            const SizedBox(height: AlertaSpace.xxl),
+            _buildAppInfo(p),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildServerStatus(AlertaPalette p) {
+    final Color tone = _isServerOnline ? p.safe : p.high;
+
+    return ForensicPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              StatusLed(_isLoading ? p.neutral : tone, on: !_isLoading),
+              const SizedBox(width: AlertaSpace.md),
+              Expanded(
+                child: Text(
+                  _isLoading
+                      ? 'Comprobando el servidor'
+                      : (_isServerOnline ? 'Conectado' : 'Sin conexion'),
+                  style: AlertaType.section.copyWith(
+                    color: _isLoading ? p.textMuted : tone,
+                  ),
+                ),
+              ),
+              if (_isLoading)
+                SizedBox(
+                  width: 15,
+                  height: 15,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: p.textMuted,
+                  ),
+                )
+              else
+                IconButton(
+                  tooltip: 'Volver a comprobar',
+                  icon: const Icon(Icons.refresh, size: 18),
+                  color: p.textMuted,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _loadSettings,
+                ),
+            ],
+          ),
+          const SizedBox(height: AlertaSpace.sm),
+          // La direccion es un dato tecnico: va en monoespaciada.
+          MonoUrl(ApiService.baseUrl, size: 12.5),
+          if (!_isServerOnline && !_isLoading) ...<Widget>[
+            const SizedBox(height: AlertaSpace.sm),
+            Text(
+              'Sin servidor no se pueden analizar enlaces. Comprueba tu '
+              'conexion a internet.',
+              style: AlertaType.bodySm.copyWith(color: p.textMuted),
+            ),
+          ],
+        ],
       ),
     );
   }
 
   Widget _buildModelOption(
+    AlertaPalette p,
     String model,
     String title,
-    String subtitle,
-    IconData icon,
+    String description,
   ) {
-    final isSelected = _currentModel == model;
+    final bool isSelected = _currentModel == model;
 
-    return RadioListTile<String>(
-      value: model,
-      groupValue: _currentModel,
-      onChanged: (value) {
-        if (value != null) _changeModel(value);
-      },
-      title: Row(
-        children: [
-          Icon(icon, size: 20, color: isSelected ? Colors.blue : Colors.grey),
-          const SizedBox(width: 8),
-          Text(title, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
-        ],
-      ),
-      subtitle: Text(subtitle),
+    return Semantics(
+      button: true,
       selected: isSelected,
-      activeColor: Colors.blue,
+      child: InkWell(
+        onTap: () => _changeModel(model),
+        borderRadius: AlertaRadius.panel,
+        // Ink (y no Container) para que el pulsado se vea sobre el relleno.
+        child: Ink(
+          decoration: BoxDecoration(
+            color: isSelected ? p.panel : p.panel.withValues(alpha: 0.4),
+            borderRadius: AlertaRadius.panel,
+            border: Border.all(
+              color: isSelected ? p.text : p.line,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          padding: const EdgeInsets.all(AlertaSpace.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              // Selector cuadrado: la app no usa circulos para estados.
+              Container(
+                width: 15,
+                height: 15,
+                margin: const EdgeInsets.only(top: 2),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: isSelected ? p.text : p.lineStrong,
+                    width: 1.5,
+                  ),
+                ),
+                child: isSelected
+                    ? Center(
+                        child: Container(width: 7, height: 7, color: p.text),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: AlertaSpace.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: AlertaType.section.copyWith(
+                              color: isSelected ? p.text : p.textMuted,
+                            ),
+                          ),
+                        ),
+                        if (isSelected) const StateTag('EN USO'),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      description,
+                      style: AlertaType.bodySm.copyWith(color: p.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildServicesSection() {
+  Widget _buildServicesSection(AlertaPalette p) {
     final services =
         _serverSettings?['services'] as Map<String, dynamic>? ?? {};
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Estado de Servicios',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _buildServiceItem(
-              'Tranco API',
-              services['tranco']?['enabled'] ?? false,
-              services['tranco']?['message'] ?? 'Desconocido',
-            ),
-            _buildServiceItem(
-              'VirusTotal API',
-              services['virustotal']?['enabled'] ?? false,
-              services['virustotal']?['message'] ?? 'Desconocido',
-            ),
-          ],
-        ),
+    return ForensicPanel(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AlertaSpace.lg,
+        vertical: AlertaSpace.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _buildServiceItem(
+            p,
+            'Tranco',
+            services['tranco']?['enabled'] ?? false,
+            services['tranco']?['message'] ?? 'Estado desconocido',
+          ),
+          Container(height: 1, color: p.line),
+          _buildServiceItem(
+            p,
+            'VirusTotal',
+            services['virustotal']?['enabled'] ?? false,
+            services['virustotal']?['message'] ?? 'Estado desconocido',
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildServiceItem(String name, bool enabled, String message) {
-    return ListTile(
-      leading: Icon(
-        enabled ? Icons.check_circle : Icons.cancel,
-        color: enabled ? Colors.green : Colors.red,
+  Widget _buildServiceItem(
+    AlertaPalette p,
+    String name,
+    bool enabled,
+    String message,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AlertaSpace.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  name,
+                  style: AlertaType.section.copyWith(
+                    fontSize: 13.5,
+                    color: p.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  message,
+                  style: AlertaType.bodySm.copyWith(color: p.textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AlertaSpace.sm),
+          StateTag(
+            enabled ? 'ACTIVO' : 'INACTIVO',
+            color: enabled ? p.safe : p.neutral,
+          ),
+        ],
       ),
-      title: Text(name),
-      subtitle: Text(message),
-      dense: true,
     );
   }
 
-  Widget _buildAppInfo() {
+  Widget _buildAppInfo(AlertaPalette p) {
     final version = _serverSettings?['app_version'] ?? '0.1.0';
 
-    return Card(
-      color: Colors.grey.shade100,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            const Icon(Icons.security, size: 48, color: Colors.blue),
-            const SizedBox(height: 8),
-            const Text(
-              'ALERTA-LINK',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-            Text(
-              'Version: $version',
-              style: const TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Sistema Forense de Deteccion de Phishing',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12),
-            ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Container(height: 1, color: p.line),
+        const SizedBox(height: AlertaSpace.md),
+        Text(
+          'ALERTA-LINK',
+          style: AlertaType.section.copyWith(
+            color: p.text,
+            letterSpacing: 0.5,
+          ),
         ),
-      ),
+        const SizedBox(height: 2),
+        Text(
+          'Sistema forense de deteccion de phishing. Version $version.',
+          style: AlertaType.bodySm.copyWith(color: p.textFaint),
+        ),
+      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart';
 import '../models/url_analysis.dart';
 
@@ -53,7 +54,7 @@ class NotificationChannel {
       });
       return result == true;
     } on PlatformException catch (e) {
-      print('Error blocking notification: ${e.message}');
+      debugPrint('Error blocking notification: ${e.message}');
       return false;
     }
   }
@@ -66,7 +67,7 @@ class NotificationChannel {
       });
       return result == true;
     } on PlatformException catch (e) {
-      print('Error allowing notification: ${e.message}');
+      debugPrint('Error allowing notification: ${e.message}');
       return false;
     }
   }
@@ -86,7 +87,7 @@ class NotificationChannel {
     try {
       await _channel.invokeMethod('open_settings');
     } on PlatformException catch (e) {
-      print('Error opening settings: ${e.message}');
+      debugPrint('Error opening settings: ${e.message}');
     }
   }
 

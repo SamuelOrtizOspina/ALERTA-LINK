@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+
 import '../logic/url_analyzer.dart';
 import '../models/url_analysis.dart';
 import 'result_screen.dart';
+import 'theme/app_theme.dart';
+import 'widgets/forensic.dart';
+import 'widgets/verdict.dart';
 
-/// Pantalla de historial de analisis
+/// Analisis hechos en esta sesion.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
@@ -14,127 +18,119 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
-    final history = UrlAnalyzer.history;
+    final AlertaPalette p = AlertaPalette.of(context);
+    final List<UrlAnalysis> history = UrlAnalyzer.history;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Historial'),
-        centerTitle: true,
-        actions: [
+      appBar: forensicAppBar(
+        context,
+        title: 'Analisis recientes',
+        actions: <Widget>[
           if (history.isNotEmpty)
             IconButton(
-              icon: const Icon(Icons.delete_sweep),
+              tooltip: 'Borrar el historial',
+              icon: const Icon(Icons.delete_outline, size: 20),
               onPressed: _confirmClearHistory,
             ),
+          const SizedBox(width: AlertaSpace.xs),
         ],
       ),
       body: history.isEmpty
           ? _buildEmptyState()
           : ListView.builder(
-              padding: const EdgeInsets.all(8),
-              itemCount: history.length,
+              padding: const EdgeInsets.fromLTRB(
+                AlertaSpace.gutter,
+                AlertaSpace.lg,
+                AlertaSpace.gutter,
+                AlertaSpace.xxl,
+              ),
+              itemCount: history.length + 1,
               itemBuilder: (context, index) {
-                return _buildHistoryItem(history[index]);
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: AlertaSpace.lg),
+                    child: Text(
+                      _resumen(history),
+                      style: AlertaType.body.copyWith(color: p.textMuted),
+                    ),
+                  );
+                }
+                final UrlAnalysis analysis = history[index - 1];
+                return AnalysisListRow(
+                  analysis: analysis,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ResultScreen(analysis: analysis),
+                    ),
+                  ),
+                );
               },
             ),
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.history, size: 64, color: Colors.grey.shade400),
-          const SizedBox(height: 16),
-          Text(
-            'Sin analisis recientes',
-            style: TextStyle(
-              fontSize: 18,
-              color: Colors.grey.shade600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Los analisis que realices apareceran aqui',
-            style: TextStyle(color: Colors.grey.shade500),
-          ),
-        ],
-      ),
-    );
+  /// Resumen en prosa: cuantos enlaces y cuantos preocupantes.
+  String _resumen(List<UrlAnalysis> history) {
+    final int total = history.length;
+    final int peligrosos = history
+        .where((UrlAnalysis a) =>
+            a.riskLevel == RiskLevel.high || a.riskLevel == RiskLevel.medium)
+        .length;
+
+    final String base = total == 1
+        ? '1 enlace analizado en esta sesion'
+        : '$total enlaces analizados en esta sesion';
+
+    if (peligrosos == 0) {
+      return '$base. Ninguno resulto sospechoso.';
+    }
+    if (peligrosos == 1) {
+      return '$base, 1 de ellos sospechoso o malicioso.';
+    }
+    return '$base, $peligrosos de ellos sospechosos o maliciosos.';
   }
 
-  Widget _buildHistoryItem(UrlAnalysis analysis) {
-    final color = _getRiskColor(analysis.riskLevel);
-
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-      child: ListTile(
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.2),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Center(
-            child: Text(
-              '${analysis.score}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-          ),
+  Widget _buildEmptyState() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        AlertaSpace.gutter,
+        AlertaSpace.xl,
+        AlertaSpace.gutter,
+        AlertaSpace.xxl,
+      ),
+      child: EmptyBlock(
+        title: 'Todavia no has analizado ningun enlace',
+        detail: 'Los analisis de esta sesion se guardan aqui para que puedas '
+            'volver a consultarlos.',
+        action: OutlinedButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Analizar un enlace'),
         ),
-        title: Text(
-          _truncateUrl(analysis.url),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-        ),
-        subtitle: Row(
-          children: [
-            Icon(
-              _getRiskIcon(analysis.riskLevel),
-              size: 14,
-              color: color,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              analysis.riskLevel.displayName,
-              style: TextStyle(color: color, fontSize: 12),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              _formatDateTime(analysis.analyzedAt),
-              style: TextStyle(
-                color: Colors.grey.shade500,
-                fontSize: 11,
-              ),
-            ),
-          ],
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => ResultScreen(analysis: analysis),
-            ),
-          );
-        },
       ),
     );
   }
 
   void _confirmClearHistory() {
+    final AlertaPalette p = AlertaPalette.of(context);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Borrar historial'),
-        content: const Text(
-          'Se eliminaran todos los analisis del historial. Esta accion no se puede deshacer.',
+        backgroundColor: p.panel,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: AlertaRadius.panel,
+          side: BorderSide(color: p.line),
+        ),
+        title: Text(
+          'Borrar el historial',
+          style: AlertaType.section.copyWith(color: p.text),
+        ),
+        content: Text(
+          'Se eliminaran los analisis de esta sesion. No se puede deshacer.',
+          style: AlertaType.bodySm.copyWith(color: p.textMuted),
         ),
         actions: [
           TextButton(
@@ -146,62 +142,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
               UrlAnalyzer.clearHistory();
               Navigator.pop(context);
               setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Historial eliminado')),
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Historial borrado')),
               );
             },
-            child: const Text(
-              'Borrar',
-              style: TextStyle(color: Colors.red),
-            ),
+            style: TextButton.styleFrom(foregroundColor: p.high),
+            child: const Text('Borrar'),
           ),
         ],
       ),
     );
-  }
-
-  Color _getRiskColor(RiskLevel level) {
-    switch (level) {
-      case RiskLevel.safe:
-        return Colors.green;
-      case RiskLevel.low:
-        return Colors.yellow.shade700;
-      case RiskLevel.medium:
-        return Colors.orange;
-      case RiskLevel.high:
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
-  }
-
-  IconData _getRiskIcon(RiskLevel level) {
-    switch (level) {
-      case RiskLevel.safe:
-        return Icons.check_circle;
-      case RiskLevel.low:
-        return Icons.info;
-      case RiskLevel.medium:
-        return Icons.warning;
-      case RiskLevel.high:
-        return Icons.dangerous;
-      default:
-        return Icons.help;
-    }
-  }
-
-  String _truncateUrl(String url) {
-    if (url.length <= 50) return url;
-    return '${url.substring(0, 47)}...';
-  }
-
-  String _formatDateTime(DateTime dt) {
-    final now = DateTime.now();
-    final diff = now.difference(dt);
-
-    if (diff.inMinutes < 1) return 'Ahora';
-    if (diff.inMinutes < 60) return 'Hace ${diff.inMinutes} min';
-    if (diff.inHours < 24) return 'Hace ${diff.inHours} h';
-    return '${dt.day}/${dt.month}/${dt.year}';
   }
 }
